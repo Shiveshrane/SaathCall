@@ -40,11 +40,16 @@ interface VoiceCallEngineProps {
 }
 
 /**
- * Encodes an AudioBuffer into 16kHz mono 16-bit PCM WAV (universally accepted by Saaras v4).
+ * Encodes an AudioBuffer into 16kHz mono 16-bit PCM WAV,
+ * strictly hard-capped to the last 8 seconds so Saaras v4 NEVER sees >30s audio.
  */
-function encodeMonoWav16k(buffer: AudioBuffer): Blob {
+function encodeMonoWav16k(buffer: AudioBuffer, maxSeconds = 8): Blob {
   const targetRate = 16000;
-  const input = buffer.getChannelData(0);
+  const fullInput = buffer.getChannelData(0);
+  const maxInputSamples = Math.floor(buffer.sampleRate * maxSeconds);
+  const startOffset =
+    fullInput.length > maxInputSamples ? fullInput.length - maxInputSamples : 0;
+  const input = fullInput.subarray(startOffset);
   const ratio = buffer.sampleRate / targetRate;
   const outLength = Math.max(1, Math.floor(input.length / ratio));
   const pcm = new Int16Array(outLength);
@@ -186,6 +191,7 @@ export default function VoiceCallEngine({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const hasSpeechRef = useRef(false);
+  const recStartedAtRef = useRef(0);
   const clipStartedAtRef = useRef(0);
   const lastLoudAtRef = useRef(0);
   const forceSubmitRef = useRef(false);
@@ -669,8 +675,10 @@ export default function VoiceCallEngine({
         chunksRef.current = [];
         hasSpeechRef.current = false;
         forceSubmitRef.current = false;
-        clipStartedAtRef.current = Date.now();
-        lastLoudAtRef.current = Date.now();
+        const nowTs = Date.now();
+        recStartedAtRef.current = nowTs;
+        clipStartedAtRef.current = nowTs;
+        lastLoudAtRef.current = nowTs;
 
         rec.ondataavailable = (ev) => {
           if (ev.data && ev.data.size > 0) {
@@ -781,16 +789,19 @@ export default function VoiceCallEngine({
               lastLoudAtRef.current = now;
             }
 
-            const elapsed = now - clipStartedAtRef.current;
+            const speechElapsed = now - clipStartedAtRef.current;
+            const totalRecElapsed = now - recStartedAtRef.current;
             const silenceElapsed = now - lastLoudAtRef.current;
 
             if (
               hasSpeechRef.current &&
-              ((silenceElapsed >= SILENCE_MS && elapsed >= MIN_SPEECH_MS) ||
-                elapsed >= MAX_CLIP_MS)
+              ((silenceElapsed >= SILENCE_MS && speechElapsed >= MIN_SPEECH_MS) ||
+                speechElapsed >= MAX_CLIP_MS ||
+                totalRecElapsed >= 12_000)
             ) {
               rec.stop();
-            } else if (!hasSpeechRef.current && elapsed >= MAX_CLIP_MS) {
+            } else if (!hasSpeechRef.current && totalRecElapsed >= MAX_CLIP_MS) {
+              // Flush silent buffer cleanly every 7.5s so recorder never accumulates >8s
               rec.stop();
             }
           }, 150);
