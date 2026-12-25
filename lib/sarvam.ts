@@ -320,26 +320,16 @@ export async function sarvamPrismEvaluate(params: {
     .map((p, i) => `${i + 1}. "${p}"`)
     .join("\n");
 
-  const prompt = [
-    `You are Sarvam Prism covert safety classifier for an Indian personal safety app (SaathCall).`,
-    `Analyze what the rider ("${params.riderName}") just said on a decoy family phone call.`,
+  const state = [
+    `Context: Rider "${params.riderName}" is on a decoy family phone call during a commute in India.`,
+    `Configured secret innocent-sounding SOS catchphrases:`,
+    phraseList || '1. "blue file bag mein hai"',
     ``,
-    `Rider's secret innocent-sounding SOS catchphrases:`,
-    phraseList,
-    ``,
-    `Spoken transcript (may be Hinglish, Hindi, English, or regional Indian language, and may be paraphrased slightly):`,
-    `"${params.transcript.slice(0, 400)}"`,
-    ``,
-    `Return ONLY valid JSON with these exact 4 keys:`,
-    `{`,
-    `  "safe_phrase_triggered": <number 0.0 to 1.0 — probability any secret catchphrase or close paraphrase was used>,`,
-    `  "distress_probability": <number 0.0 to 1.0 — probability of covert fear, pressure, unsafe driver, or coded help request>,`,
-    `  "urgency_level": <number 0 to 10>,`,
-    `  "reason": "<short 5-12 word reason>"`,
-    `}`,
+    `What the rider just spoke (transcribed via codemix STT; may contain Hinglish, Devanagari, phonetic spelling errors, or slight paraphrasing):`,
+    `"${params.transcript.slice(0, 450)}"`,
   ].join("\n");
 
-  // Strictly NO temperature, max_tokens, or stream on /v2/systemone!
+  // Official Sarvam Prism Decisions API (/v2/systemone): state + questions (NO messages/temperature/max_tokens/stream)
   const res = await fetchWithTimeout(`${SARVAM_BASE_URL}/v2/systemone`, {
     method: "POST",
     headers: {
@@ -348,69 +338,86 @@ export async function sarvamPrismEvaluate(params: {
     },
     body: JSON.stringify({
       model: "sarvam-prism",
-      messages: [
-        {
-          role: "user",
-          content: prompt,
+      state,
+      questions: {
+        safe_phrase_triggered: {
+          type: "noul",
+          instructions:
+            "Did the rider speak any of the configured secret catchphrases (including phonetic STT mistakes, Hinglish/Devanagari script differences, or close paraphrases)?",
         },
-      ],
+        distress_probability: {
+          type: "noul",
+          instructions:
+            "Is the rider expressing covert distress, fear, an unsafe driver/route deviation, or subtly asking family to watch their location or stay on the line?",
+        },
+        urgency_level: {
+          type: "score",
+          instructions:
+            "Rate the overall safety urgency from routine check-in to immediate emergency.",
+          criteria: [
+            "completely routine normal check-in",
+            "minor commute delay",
+            "mild unease or caution",
+            "concerning situation needing close watch",
+            "immediate covert emergency or catchphrase triggered",
+          ],
+        },
+      },
     }),
   });
 
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(`Sarvam Prism failed (HTTP ${res.status}): ${text.slice(0, 240)}`);
+    throw new Error(`Sarvam Prism failed (HTTP ${res.status}): ${text.slice(0, 280)}`);
   }
 
-  const raw = (await res.json()) as Record<string, unknown>;
-  const now = new Date().toISOString();
-
-  // Extract JSON from standard chat-style content OR direct top-level fields
-  let parsed: Record<string, unknown> = raw;
-  const choices = raw.choices as Array<{ message?: { content?: string } }> | undefined;
-  const content = choices?.[0]?.message?.content;
-  if (typeof content === "string") {
-    const jsonMatch = content.match(/\{[\s\S]*\}/);
-    if (jsonMatch) {
-      try {
-        parsed = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
-      } catch {
-        // fall through to defaults
+  const raw = (await res.json()) as {
+    answers?: Record<
+      string,
+      {
+        noul?: number;
+        score?: number;
+        expected_score?: number;
+        probabilities?: Record<string, number> | number[];
       }
+    >;
+  };
+  const now = new Date().toISOString();
+  const answers = raw.answers ?? {};
+
+  const safePhraseTriggered = clamp01(answers.safe_phrase_triggered?.noul ?? 0);
+  const distressProbability = clamp01(answers.distress_probability?.noul ?? 0);
+
+  // Convert 5-level score answer (0..4 or 1..5 or probabilities) into 0..10 urgency scale
+  let urgencyLevel = clamp10(Math.max(safePhraseTriggered, distressProbability) * 10);
+  const urgAns = answers.urgency_level;
+  if (urgAns) {
+    if (typeof urgAns.expected_score === "number" && Number.isFinite(urgAns.expected_score)) {
+      urgencyLevel = clamp10((urgAns.expected_score / 4) * 10);
+    } else if (typeof urgAns.score === "number" && Number.isFinite(urgAns.score)) {
+      const scaled = urgAns.score <= 1 ? urgAns.score * 10 : (urgAns.score / 5) * 10;
+      urgencyLevel = clamp10(scaled);
+    } else if (Array.isArray(urgAns.probabilities) && urgAns.probabilities.length > 1) {
+      const len = urgAns.probabilities.length;
+      const weighted = urgAns.probabilities.reduce(
+        (acc, p, idx) => acc + (Number(p) || 0) * (idx / (len - 1)),
+        0,
+      );
+      urgencyLevel = clamp10(weighted * 10);
     }
   }
 
-  const safePhraseTriggered = clamp01(
-    parsed.safe_phrase_triggered ?? parsed.safePhraseTriggered ?? 0,
-  );
-  const distressProbability = clamp01(
-    parsed.distress_probability ?? parsed.distressProbability ?? 0,
-  );
-  const urgencyLevel = clamp10(
-    parsed.urgency_level ??
-      parsed.urgencyLevel ??
-      Math.max(safePhraseTriggered, distressProbability) * 10,
-  );
-
   const triggered = safePhraseTriggered >= 0.7 || distressProbability >= 0.75;
-  const reasonText =
-    typeof parsed.reason === "string" && parsed.reason.trim()
-      ? parsed.reason.trim()
-      : null;
 
   let matchedReason: string | null = null;
   if (safePhraseTriggered >= 0.7) {
-    matchedReason =
-      reasonText ||
-      `Sarvam Prism: Secret catchphrase detected (${Math.round(
-        safePhraseTriggered * 100,
-      )}%)`;
+    matchedReason = `Sarvam Prism: Secret catchphrase detected (${Math.round(
+      safePhraseTriggered * 100,
+    )}%)`;
   } else if (distressProbability >= 0.75) {
-    matchedReason =
-      reasonText ||
-      `Sarvam Prism: Covert distress detected (${Math.round(
-        distressProbability * 100,
-      )}%)`;
+    matchedReason = `Sarvam Prism: Covert distress detected (${Math.round(
+      distressProbability * 100,
+    )}%)`;
   }
 
   return {

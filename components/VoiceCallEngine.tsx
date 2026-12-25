@@ -9,10 +9,10 @@ import type {
 } from "@/lib/types";
 
 export const MAX_LIVE_TURNS = 8;
-const SILENCE_MS = 1600;
+const SILENCE_MS = 1500;
 const MAX_CLIP_MS = 8000;
-const MIN_SPEECH_MS = 450;
-const RMS_SPEECH_THRESHOLD = 0.024;
+const MIN_SPEECH_MS = 400;
+const RMS_SPEECH_THRESHOLD = 0.011;
 
 interface VoiceCallEngineProps {
   riderName: string;
@@ -85,28 +85,32 @@ function playBase64Audio(
     const audio = new Audio(`data:${mimeType};base64,${base64}`);
     audio.volume = Math.max(0.05, Math.min(1, volume));
     onAudioRef?.(audio);
+    let ended = false;
+    const done = () => {
+      if (ended) return;
+      ended = true;
+      clearTimeout(safetyTimer);
+      onAudioRef?.(null);
+      onEnd();
+    };
+    const safetyTimer = setTimeout(done, 14_000);
     audio.onplay = onStart;
-    audio.onended = () => {
-      onAudioRef?.(null);
-      onEnd();
-    };
-    audio.onerror = () => {
-      onAudioRef?.(null);
-      onEnd();
-    };
+    audio.onended = done;
+    audio.onerror = done;
     onStart();
-    audio.play().catch(() => {
-      onAudioRef?.(null);
-      onEnd();
-    });
+    audio.play().catch(done);
     return () => {
+      clearTimeout(safetyTimer);
       try {
         audio.pause();
         audio.src = "";
       } catch {
         // ignore
       }
-      onAudioRef?.(null);
+      if (!ended) {
+        ended = true;
+        onAudioRef?.(null);
+      }
     };
   } catch {
     onAudioRef?.(null);
@@ -141,6 +145,7 @@ export default function VoiceCallEngine({
 
   // Live MediaRecorder + VAD refs
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const hasSpeechRef = useRef(false);
   const clipStartedAtRef = useRef(0);
@@ -198,6 +203,17 @@ export default function VoiceCallEngine({
     const finish = () => {
       isSpeakingRef.current = false;
       if (mountedRef.current) setSpk(false);
+      // Reset recorder to a fresh clip right after AI finishes speaking
+      const rec = mediaRecorderRef.current;
+      if (rec && rec.state === "recording") {
+        hasSpeechRef.current = false;
+        forceSubmitRef.current = false;
+        try {
+          rec.stop();
+        } catch {
+          // ignore
+        }
+      }
     };
     const start = () => {
       isSpeakingRef.current = true;
@@ -344,8 +360,13 @@ export default function VoiceCallEngine({
         } = propsRef.current;
 
         // 1. STT via Sarvam Saaras v4 (codemix)
+        const ext = audioBlob.type.includes("mp4")
+          ? "mp4"
+          : audioBlob.type.includes("ogg")
+            ? "ogg"
+            : "webm";
         const form = new FormData();
-        form.append("file", audioBlob, "turn.webm");
+        form.append("file", audioBlob, `turn.${ext}`);
         form.append("languageCode", p.language || lang);
 
         const sttRes = await fetch("/api/stt", {
@@ -544,6 +565,10 @@ export default function VoiceCallEngine({
             .webkitAudioContext;
         if (AudioCtx) {
           audioCtx = new AudioCtx();
+          audioCtxRef.current = audioCtx;
+          if (audioCtx.state === "suspended") {
+            audioCtx.resume().catch(() => {});
+          }
           const source = audioCtx.createMediaStreamSource(stream);
           const analyser = audioCtx.createAnalyser();
           analyser.fftSize = 1024;
@@ -552,6 +577,9 @@ export default function VoiceCallEngine({
           const buf = new Float32Array(analyser.fftSize);
           vadInterval = setInterval(() => {
             if (cancelled) return;
+            if (audioCtx && audioCtx.state === "suspended") {
+              audioCtx.resume().catch(() => {});
+            }
             const rec = mediaRecorderRef.current;
             if (!rec || rec.state !== "recording") return;
             if (
@@ -560,8 +588,10 @@ export default function VoiceCallEngine({
               propsRef.current.isMuted ||
               propsRef.current.isHeld
             ) {
-              // Reset speech window while AI is talking or call is muted
+              // Keep clip window fresh while AI speaks so we don't cut off immediately after
+              clipStartedAtRef.current = Date.now();
               lastLoudAtRef.current = Date.now();
+              hasSpeechRef.current = false;
               return;
             }
 
@@ -616,6 +646,7 @@ export default function VoiceCallEngine({
         // ignore
       }
       mediaRecorderRef.current = null;
+      audioCtxRef.current = null;
       stream?.getTracks().forEach((t) => t.stop());
       audioCtx?.close().catch(() => {});
     };
@@ -626,6 +657,10 @@ export default function VoiceCallEngine({
   useEffect(() => {
     if (manualSendSeq === prevManualRef.current) return;
     prevManualRef.current = manualSendSeq;
+
+    if (audioCtxRef.current?.state === "suspended") {
+      audioCtxRef.current.resume().catch(() => {});
+    }
 
     if (propsRef.current.mockMode) {
       void runMockTurn(false);
