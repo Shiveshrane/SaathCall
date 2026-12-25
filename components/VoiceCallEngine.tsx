@@ -9,10 +9,10 @@ import type {
 } from "@/lib/types";
 
 export const MAX_LIVE_TURNS = 8;
-const SILENCE_MS = 1500;
-const MAX_CLIP_MS = 8000;
-const MIN_SPEECH_MS = 400;
-const RMS_SPEECH_THRESHOLD = 0.011;
+const SILENCE_MS = 1400;
+const MAX_CLIP_MS = 7500;
+const MIN_SPEECH_MS = 350;
+const RMS_SPEECH_THRESHOLD = 0.008;
 
 interface VoiceCallEngineProps {
   riderName: string;
@@ -38,6 +38,77 @@ interface VoiceCallEngineProps {
   }) => void;
 }
 
+/**
+ * Encodes an AudioBuffer into 16kHz mono 16-bit PCM WAV (universally accepted by Saaras v4).
+ */
+function encodeMonoWav16k(buffer: AudioBuffer): Blob {
+  const targetRate = 16000;
+  const input = buffer.getChannelData(0);
+  const ratio = buffer.sampleRate / targetRate;
+  const outLength = Math.max(1, Math.floor(input.length / ratio));
+  const pcm = new Int16Array(outLength);
+
+  for (let i = 0; i < outLength; i += 1) {
+    const idx = Math.min(input.length - 1, Math.floor(i * ratio));
+    const s = Math.max(-1, Math.min(1, input[idx]));
+    pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+
+  const wavBuffer = new ArrayBuffer(44 + pcm.length * 2);
+  const view = new DataView(wavBuffer);
+  const writeStr = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i += 1) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + pcm.length * 2, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, targetRate, true);
+  view.setUint32(28, targetRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, "data");
+  view.setUint32(40, pcm.length * 2, true);
+
+  let offset = 44;
+  for (let i = 0; i < pcm.length; i += 1) {
+    view.setInt16(offset, pcm[i], true);
+    offset += 2;
+  }
+
+  return new Blob([wavBuffer], { type: "audio/wav" });
+}
+
+async function convertBlobToCleanUpload(
+  rawBlob: Blob,
+  audioCtx: AudioContext | null,
+): Promise<{ blob: Blob; filename: string }> {
+  if (audioCtx) {
+    try {
+      const arrayBuf = await rawBlob.arrayBuffer();
+      const decoded = await audioCtx.decodeAudioData(arrayBuf.slice(0));
+      const wav = encodeMonoWav16k(decoded);
+      return { blob: wav, filename: "turn.wav" };
+    } catch {
+      // Fallback to clean MIME without ;codecs=...
+    }
+  }
+  const baseMime = (rawBlob.type || "audio/webm").split(";")[0].trim() || "audio/webm";
+  const ext = baseMime.includes("mp4")
+    ? "mp4"
+    : baseMime.includes("ogg")
+      ? "ogg"
+      : "webm";
+  const bytes = await rawBlob.arrayBuffer();
+  return { blob: new Blob([bytes], { type: baseMime }), filename: `turn.${ext}` };
+}
+
 function speakBrowserTts(
   text: string,
   lang: SupportedLanguage,
@@ -56,11 +127,20 @@ function speakBrowserTts(
     utter.lang = lang || "hi-IN";
     utter.rate = 0.98;
     utter.volume = Math.max(0.05, Math.min(1, volume));
+    let doneFlag = false;
+    const done = () => {
+      if (doneFlag) return;
+      doneFlag = true;
+      clearTimeout(safety);
+      onEnd();
+    };
+    const safety = setTimeout(done, 12_000);
     utter.onstart = onStart;
-    utter.onend = onEnd;
-    utter.onerror = onEnd;
+    utter.onend = done;
+    utter.onerror = done;
     window.speechSynthesis.speak(utter);
     return () => {
+      clearTimeout(safety);
       try {
         window.speechSynthesis.cancel();
       } catch {
@@ -68,52 +148,6 @@ function speakBrowserTts(
       }
     };
   } catch {
-    onEnd();
-    return () => {};
-  }
-}
-
-function playBase64Audio(
-  base64: string,
-  mimeType: string,
-  volume: number,
-  onStart: () => void,
-  onEnd: () => void,
-  onAudioRef?: (audio: HTMLAudioElement | null) => void,
-): () => void {
-  try {
-    const audio = new Audio(`data:${mimeType};base64,${base64}`);
-    audio.volume = Math.max(0.05, Math.min(1, volume));
-    onAudioRef?.(audio);
-    let ended = false;
-    const done = () => {
-      if (ended) return;
-      ended = true;
-      clearTimeout(safetyTimer);
-      onAudioRef?.(null);
-      onEnd();
-    };
-    const safetyTimer = setTimeout(done, 14_000);
-    audio.onplay = onStart;
-    audio.onended = done;
-    audio.onerror = done;
-    onStart();
-    audio.play().catch(done);
-    return () => {
-      clearTimeout(safetyTimer);
-      try {
-        audio.pause();
-        audio.src = "";
-      } catch {
-        // ignore
-      }
-      if (!ended) {
-        ended = true;
-        onAudioRef?.(null);
-      }
-    };
-  } catch {
-    onAudioRef?.(null);
     onEnd();
     return () => {};
   }
@@ -141,7 +175,9 @@ export default function VoiceCallEngine({
   const turnsRef = useRef<ChatTurn[]>([]);
   const mountedRef = useRef(true);
   const stopAudioRef = useRef<(() => void) | null>(null);
-  const activeAudioElRef = useRef<HTMLAudioElement | null>(null);
+
+  // Single persistent HTMLAudioElement reused across ALL turns (prevents Android autoplay blocks!)
+  const persistentAudioRef = useRef<HTMLAudioElement | null>(null);
 
   // Live MediaRecorder + VAD refs
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -152,7 +188,6 @@ export default function VoiceCallEngine({
   const lastLoudAtRef = useRef(0);
   const forceSubmitRef = useRef(false);
 
-  // Latest prop refs (keeps effects dependency-stable)
   const propsRef = useRef({
     riderName,
     persona,
@@ -180,89 +215,186 @@ export default function VoiceCallEngine({
     onTurnAnalyzed,
   };
 
-  // Live-adjust volume immediately whenever user toggles Speaker ON/OFF
+  // Initialize one persistent HTMLAudioElement and unlock audio/VAD on any touch
   useEffect(() => {
-    if (activeAudioElRef.current) {
-      activeAudioElRef.current.volume = isSpeaker ? 1.0 : 0.22;
+    if (typeof window === "undefined") return;
+    if (!persistentAudioRef.current) {
+      persistentAudioRef.current = new Audio();
+      persistentAudioRef.current.preload = "auto";
     }
-  }, [isSpeaker]);
 
-  const speakLine = useCallback(async (text: string) => {
-    if (!mountedRef.current || !text.trim()) return;
-    stopAudioRef.current?.();
-    const {
-      mockMode: isMock,
-      persona: p,
-      language: lang,
-      isSpeaker: spkOn,
-      onSpeakingChange: setSpk,
-    } = propsRef.current;
-    // Ear-level quiet volume by default; full loudspeaker ONLY when Speaker is toggled ON
-    const targetVolume = spkOn ? 1.0 : 0.22;
-
-    const finish = () => {
-      isSpeakingRef.current = false;
-      if (mountedRef.current) setSpk(false);
-      // Reset recorder to a fresh clip right after AI finishes speaking
-      const rec = mediaRecorderRef.current;
-      if (rec && rec.state === "recording") {
-        hasSpeechRef.current = false;
-        forceSubmitRef.current = false;
+    const unlockOnGesture = () => {
+      if (audioCtxRef.current?.state === "suspended") {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+    };
+    window.addEventListener("pointerdown", unlockOnGesture, { passive: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlockOnGesture);
+      const el = persistentAudioRef.current;
+      if (el) {
         try {
-          rec.stop();
+          el.pause();
+          el.src = "";
         } catch {
           // ignore
         }
       }
     };
-    const start = () => {
-      isSpeakingRef.current = true;
-      if (mountedRef.current) setSpk(true);
-    };
+  }, []);
 
-    if (!isMock) {
+  // Live-adjust volume immediately whenever user toggles Speaker ON/OFF
+  useEffect(() => {
+    if (persistentAudioRef.current) {
+      persistentAudioRef.current.volume = isSpeaker ? 1.0 : 0.22;
+    }
+  }, [isSpeaker]);
+
+  const playOnPersistentAudio = useCallback(
+    (
+      base64: string,
+      mimeType: string,
+      volume: number,
+      onStart: () => void,
+      onEnd: () => void,
+    ): (() => void) => {
+      const audio = persistentAudioRef.current || new Audio();
+      persistentAudioRef.current = audio;
+
+      let ended = false;
+      let objectUrl: string | null = null;
+      const done = () => {
+        if (ended) return;
+        ended = true;
+        clearTimeout(safetyTimer);
+        if (objectUrl) {
+          URL.revokeObjectURL(objectUrl);
+          objectUrl = null;
+        }
+        onEnd();
+      };
+      const safetyTimer = setTimeout(done, 15_000);
+
       try {
-        const res = await fetch("/api/tts", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            text,
-            languageCode: p.language || lang,
-            voiceGender: p.voiceGender || "female",
-          }),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as {
-            audioBase64?: string;
-            mimeType?: string;
-          };
-          if (data.audioBase64 && mountedRef.current) {
-            stopAudioRef.current = playBase64Audio(
-              data.audioBase64,
-              data.mimeType || "audio/mpeg",
-              targetVolume,
-              start,
-              finish,
-              (el) => {
-                activeAudioElRef.current = el;
-              },
-            );
-            return;
-          }
+        // Use Blob URL (more reliable than huge data: URIs on mobile Chrome)
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        const blob = new Blob([bytes], { type: mimeType || "audio/mpeg" });
+        objectUrl = URL.createObjectURL(blob);
+
+        audio.pause();
+        audio.src = objectUrl;
+        audio.volume = Math.max(0.05, Math.min(1, volume));
+        audio.onplay = onStart;
+        audio.onended = done;
+        audio.onerror = done;
+
+        onStart();
+        const playPromise = audio.play();
+        if (playPromise) {
+          playPromise.catch(() => {
+            done();
+          });
         }
       } catch {
-        // Fallback smoothly to browser speechSynthesis
+        done();
       }
-    }
 
-    stopAudioRef.current = speakBrowserTts(
-      text,
-      p.language || lang,
-      targetVolume,
-      start,
-      finish,
-    );
-  }, []);
+      return () => {
+        clearTimeout(safetyTimer);
+        try {
+          audio.pause();
+        } catch {
+          // ignore
+        }
+        if (objectUrl) {
+          URL.revokeObjectURL(objectUrl);
+          objectUrl = null;
+        }
+        ended = true;
+      };
+    },
+    [],
+  );
+
+  const speakLine = useCallback(
+    async (text: string) => {
+      if (!mountedRef.current || !text.trim()) return;
+      stopAudioRef.current?.();
+      const {
+        mockMode: isMock,
+        persona: p,
+        language: lang,
+        isSpeaker: spkOn,
+        onSpeakingChange: setSpk,
+      } = propsRef.current;
+      const targetVolume = spkOn ? 1.0 : 0.22;
+
+      const finish = () => {
+        isSpeakingRef.current = false;
+        if (mountedRef.current) setSpk(false);
+        // Reset recorder to a brand-new clean clip right after AI finishes speaking
+        const rec = mediaRecorderRef.current;
+        if (rec && rec.state === "recording") {
+          hasSpeechRef.current = false;
+          forceSubmitRef.current = false;
+          try {
+            rec.stop();
+          } catch {
+            // ignore
+          }
+        }
+      };
+      const start = () => {
+        isSpeakingRef.current = true;
+        if (mountedRef.current) setSpk(true);
+      };
+
+      if (!isMock) {
+        try {
+          const res = await fetch("/api/tts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              text,
+              languageCode: p.language || lang,
+              voiceGender: p.voiceGender || "female",
+            }),
+          });
+          if (res.ok) {
+            const data = (await res.json()) as {
+              audioBase64?: string;
+              mimeType?: string;
+            };
+            if (data.audioBase64 && mountedRef.current) {
+              stopAudioRef.current = playOnPersistentAudio(
+                data.audioBase64,
+                data.mimeType || "audio/mpeg",
+                targetVolume,
+                start,
+                finish,
+              );
+              return;
+            }
+          }
+        } catch {
+          // Fallback smoothly to browser speechSynthesis
+        }
+      }
+
+      stopAudioRef.current = speakBrowserTts(
+        text,
+        p.language || lang,
+        targetVolume,
+        start,
+        finish,
+      );
+    },
+    [playOnPersistentAudio],
+  );
 
   const runMockTurn = useCallback(
     async (forceCatchphrase: boolean) => {
@@ -341,10 +473,10 @@ export default function VoiceCallEngine({
   );
 
   const processLiveAudioClip = useCallback(
-    async (audioBlob: Blob) => {
+    async (rawBlob: Blob) => {
       if (isBusyRef.current || !mountedRef.current) return;
       if (turnCountRef.current >= MAX_LIVE_TURNS) return;
-      if (audioBlob.size < 1500) return;
+      if (rawBlob.size < 1200) return;
 
       isBusyRef.current = true;
       turnCountRef.current += 1;
@@ -359,27 +491,35 @@ export default function VoiceCallEngine({
           onTurnAnalyzed: reportTurn,
         } = propsRef.current;
 
+        // Convert to clean 16kHz mono WAV (or clean MIME without ;codecs=opus) for Saaras v4
+        const { blob: uploadBlob, filename } = await convertBlobToCleanUpload(
+          rawBlob,
+          audioCtxRef.current,
+        );
+
         // 1. STT via Sarvam Saaras v4 (codemix)
-        const ext = audioBlob.type.includes("mp4")
-          ? "mp4"
-          : audioBlob.type.includes("ogg")
-            ? "ogg"
-            : "webm";
         const form = new FormData();
-        form.append("file", audioBlob, `turn.${ext}`);
+        form.append("file", uploadBlob, filename);
         form.append("languageCode", p.language || lang);
 
         const sttRes = await fetch("/api/stt", {
           method: "POST",
           body: form,
         });
-        if (!sttRes.ok) return;
+        if (!sttRes.ok) {
+          console.warn(
+            "[VoiceCallEngine] STT failed:",
+            sttRes.status,
+            await sttRes.text().catch(() => ""),
+          );
+          return;
+        }
 
         const sttData = (await sttRes.json()) as { transcript?: string };
         const transcript = (sttData.transcript || "").trim();
         if (!transcript || transcript.length < 2) return;
 
-        // 2. Parallel Sarvam Prism + Sarvam 105B Conversations (cuts latency in half!)
+        // 2. Parallel Sarvam Prism + Sarvam 105B Conversations
         const [prismRes, chatRes] = await Promise.all([
           fetch("/api/prism", {
             method: "POST",
@@ -428,6 +568,8 @@ export default function VoiceCallEngine({
           if (pData.score) prism = pData.score;
           triggered = Boolean(pData.triggered);
           matchedReason = pData.matchedReason ?? null;
+        } else {
+          console.warn("[VoiceCallEngine] Prism error:", prismRes.status);
         }
 
         let reply =
@@ -437,7 +579,6 @@ export default function VoiceCallEngine({
         if (chatRes.ok) {
           const cData = (await chatRes.json()) as { reply?: string };
           if (cData.reply) {
-            // If Prism JUST triggered on this turn while chat ran in parallel, use calm deterrence line
             reply =
               triggered && !alreadyEscalated
                 ? p.covertReassuranceLine
@@ -454,10 +595,10 @@ export default function VoiceCallEngine({
 
         reportTurn({ transcript, reply, prism, triggered, matchedReason });
 
-        // 3. Speak decoy response via Sarvam Bulbul v4 Flash
+        // 3. Speak decoy response via Sarvam Bulbul v4 Flash on the persistent audio player
         await speakLine(reply);
-      } catch {
-        // Keep call screen completely calm even on transient network drops
+      } catch (err) {
+        console.warn("[VoiceCallEngine] Turn error:", err);
       } finally {
         isBusyRef.current = false;
       }
@@ -472,7 +613,7 @@ export default function VoiceCallEngine({
       if (mountedRef.current) {
         void speakLine(propsRef.current.persona.openingLine);
       }
-    }, 500);
+    }, 350);
 
     return () => {
       mountedRef.current = false;
@@ -481,7 +622,7 @@ export default function VoiceCallEngine({
     };
   }, [speakLine]);
 
-  // Live Mode MediaRecorder + Web Audio silence-detection VAD (1.6s silence / 8s cap)
+  // Live Mode MediaRecorder + Web Audio silence-detection VAD (1.4s silence / 7.5s cap)
   useEffect(() => {
     if (mockMode) return;
     if (
@@ -505,7 +646,9 @@ export default function VoiceCallEngine({
           ? "audio/webm;codecs=opus"
           : MediaRecorder.isTypeSupported("audio/webm")
             ? "audio/webm"
-            : "";
+            : MediaRecorder.isTypeSupported("audio/mp4")
+              ? "audio/mp4"
+              : "";
         const rec = mime
           ? new MediaRecorder(stream, { mimeType: mime })
           : new MediaRecorder(stream);
@@ -540,7 +683,7 @@ export default function VoiceCallEngine({
           } else if (!cancelled) {
             setTimeout(() => {
               if (!cancelled) startRecordingCycle();
-            }, 250);
+            }, 200);
           }
         };
 
@@ -588,7 +731,6 @@ export default function VoiceCallEngine({
               propsRef.current.isMuted ||
               propsRef.current.isHeld
             ) {
-              // Keep clip window fresh while AI speaks so we don't cut off immediately after
               clipStartedAtRef.current = Date.now();
               lastLoudAtRef.current = Date.now();
               hasSpeechRef.current = false;
@@ -621,15 +763,14 @@ export default function VoiceCallEngine({
             ) {
               rec.stop();
             } else if (!hasSpeechRef.current && elapsed >= MAX_CLIP_MS) {
-              // Flush silent buffer cleanly without calling API
               rec.stop();
             }
           }, 150);
         }
 
         startRecordingCycle();
-      } catch {
-        // Mic permission denied — call UI continues cleanly without errors
+      } catch (err) {
+        console.warn("[VoiceCallEngine] Mic permission/init error:", err);
       }
     };
 

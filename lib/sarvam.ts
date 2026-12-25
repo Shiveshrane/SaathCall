@@ -61,8 +61,21 @@ export async function sarvamStt(params: {
   const apiKey = getSarvamApiKey();
   if (!apiKey) throw new Error("SARVAM_API_KEY is not configured");
 
+  const rawMime = (params.audioBlob.type || "audio/webm").split(";")[0].trim() || "audio/webm";
+  const bytes = await params.audioBlob.arrayBuffer();
+  const cleanBlob = new Blob([bytes], { type: rawMime });
+  const ext = rawMime.includes("wav")
+    ? "wav"
+    : rawMime.includes("mpeg") || rawMime.includes("mp3")
+      ? "mp3"
+      : rawMime.includes("mp4")
+        ? "mp4"
+        : rawMime.includes("ogg")
+          ? "ogg"
+          : "webm";
+
   const form = new FormData();
-  form.append("file", params.audioBlob, params.filename || "clip.webm");
+  form.append("file", cleanBlob, params.filename || `clip.${ext}`);
   form.append("model", "saaras:v4");
   form.append("mode", "codemix");
   if (params.languageCode && params.languageCode !== "unknown") {
