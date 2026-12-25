@@ -128,18 +128,20 @@ export default function FamilyCircleManager({
       });
       const data = (await res.json()) as {
         mode?: "twilio" | "preview";
+        channel?: "sms" | "whatsapp" | "preview";
         dispatchedCount?: number;
         errors?: string[];
       };
       if (data.mode === "twilio" && (data.dispatchedCount ?? 0) > 0) {
+        const label = data.channel === "sms" ? "SMS" : "WhatsApp";
         setWaTestResult(
-          `Test WhatsApp sent to ${data.dispatchedCount} contact(s)!`,
+          `Test ${label} alert sent to ${data.dispatchedCount} contact(s)!`,
         );
       } else if (data.errors && data.errors.length > 0) {
         setWaTestResult(`Twilio note: ${data.errors[0]}`);
       } else {
         setWaTestResult(
-          "Preview mode — add TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN & TWILIO_WHATSAPP_FROM in Vercel to send real WhatsApp.",
+          "Preview mode — add TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN & TWILIO_SMS_FROM in Vercel to send real SMS alerts.",
         );
       }
     } catch {
@@ -361,7 +363,7 @@ export default function FamilyCircleManager({
               className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
             >
               <Send className="h-3 w-3 text-emerald-400" />
-              {testingWa ? "Sending..." : "Test WhatsApp"}
+              {testingWa ? "Sending..." : "Test Alert"}
             </button>
             <button
               type="button"

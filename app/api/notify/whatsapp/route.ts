@@ -10,7 +10,7 @@ import type { FamilyContact, TelemetryPoint } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-interface WhatsAppNotifyBody {
+interface AlertNotifyBody {
   circleCode?: string;
   riderName?: string;
   triggerReason?: string;
@@ -33,11 +33,11 @@ function getAppUrl(request: NextRequest, bodyUrl?: string): string {
   return "http://localhost:3000";
 }
 
-function normalizeWhatsAppAddress(raw: string): string | null {
+function normalizeE164(raw: string): string | null {
   const digits = raw.replace(/[^\d+]/g, "");
   const normalized = digits.startsWith("+") ? digits : digits ? `+${digits}` : "";
   if (normalized.length < 10) return null;
-  return `whatsapp:${normalized}`;
+  return normalized;
 }
 
 function buildAlertText(params: {
@@ -52,44 +52,42 @@ function buildAlertText(params: {
   if (params.isTest) {
     return [
       `SaathCall Test Alert — Connected!`,
-      `This phone is now linked to receive covert safety alerts for ${params.riderName}.`,
-      ``,
-      `Live Map Link: ${trackUrl}`,
-      `Reply SAFE here anytime during an active alert to stop live GPS tracking.`,
+      `You will receive covert live tracking alerts for ${params.riderName} here.`,
+      `Live Map: ${trackUrl}`,
     ].join("\n");
   }
 
   const mapsLine = params.location
     ? `https://www.google.com/maps?q=${params.location.lat.toFixed(5)},${params.location.lng.toFixed(5)}`
-    : "Acquiring live GPS pin...";
+    : "Acquiring live GPS...";
   const addressLine = params.location?.address
     ? `\nArea: ${params.location.address}`
     : "";
   const batteryLine =
     params.location && params.location.batteryPct !== null
-      ? `\nBattery: ${params.location.batteryPct}%`
+      ? ` | Battery: ${params.location.batteryPct}%`
       : "";
 
   return [
     `SaathCall Alert — Open and check for ${params.riderName}`,
-    `Live location is active. Do NOT call loudly or mention SOS.`,
+    `Live location active. Do NOT call loudly or mention SOS.`,
     `Status: ${params.triggerReason}${addressLine}${batteryLine}`,
-    ``,
-    `Open Live Map: ${trackUrl}`,
-    `Google Maps Pin: ${mapsLine}`,
-    `Reply SAFE here once ${params.riderName} is safe to stop live tracking.`,
+    `Live Map: ${trackUrl}`,
+    `Maps Pin: ${mapsLine}`,
+    `Reply SAFE to stop live tracking.`,
   ].join("\n");
 }
 
 /**
- * Fires automated WhatsApp SOS alert via Twilio WhatsApp Sandbox (when configured),
- * or returns rich formatted preview + 1-tap wa.me links when unconfigured.
+ * Fires automated family SOS alerts via Twilio SMS (primary — 100 free trial SMS,
+ * full custom text & clickable live map URL) or Twilio WhatsApp (when ContentSid is set).
+ * Falls back to rich preview + 1-tap wa.me links when Twilio keys are unset.
  * Privacy rule: raw contact phone numbers are NEVER stored in Redis.
  */
 export async function POST(request: NextRequest) {
-  let body: WhatsAppNotifyBody;
+  let body: AlertNotifyBody;
   try {
-    body = (await request.json()) as WhatsAppNotifyBody;
+    body = (await request.json()) as AlertNotifyBody;
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
@@ -105,6 +103,7 @@ export async function POST(request: NextRequest) {
   const location = body.location ?? null;
   const appUrl = getAppUrl(request, body.appUrl);
   const isTest = Boolean(body.isTest);
+  const trackUrl = `${appUrl}/family/${circleCode}`;
 
   const previewText = buildAlertText({
     riderName,
@@ -130,17 +129,17 @@ export async function POST(request: NextRequest) {
 
   const accountSid = process.env.TWILIO_ACCOUNT_SID?.trim();
   const authToken = process.env.TWILIO_AUTH_TOKEN?.trim();
-  const fromWhatsApp =
+  const smsFrom = process.env.TWILIO_SMS_FROM?.trim();
+  const whatsappFrom =
     process.env.TWILIO_WHATSAPP_FROM?.trim() || "whatsapp:+17372508034";
-  const contentSid = process.env.TWILIO_WHATSAPP_CONTENT_SID?.trim();
-  const trackUrl = `${appUrl}/family/${circleCode}`;
+  const whatsappContentSid = process.env.TWILIO_WHATSAPP_CONTENT_SID?.trim();
 
   let mode: "twilio" | "preview" = "preview";
+  let channel: "sms" | "whatsapp" | "preview" = "preview";
   let dispatchedCount = 0;
   const errors: string[] = [];
 
   if (accountSid && authToken && contacts.length > 0) {
-    mode = "twilio";
     const endpoint = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(
       accountSid,
     )}/Messages.json`;
@@ -148,84 +147,128 @@ export async function POST(request: NextRequest) {
       "base64",
     )}`;
 
-    await Promise.all(
-      contacts.map(async (contact) => {
-        const to = normalizeWhatsAppAddress(contact.whatsappNumber || "");
-        if (!to) return;
-        try {
-          const form = new URLSearchParams({
-            From: fromWhatsApp,
-            To: to,
-          });
-          if (contentSid) {
-            form.set("ContentSid", contentSid);
-            form.set(
-              "ContentVariables",
-              JSON.stringify({
+    if (smsFrom) {
+      // Primary production-grade channel: Twilio SMS (full custom text + live URL)
+      mode = "twilio";
+      channel = "sms";
+      await Promise.all(
+        contacts.map(async (contact) => {
+          const to = normalizeE164(contact.whatsappNumber || "");
+          if (!to) return;
+          try {
+            const form = new URLSearchParams({
+              From: smsFrom,
+              To: to,
+              Body: previewText,
+            });
+            const res = await fetch(endpoint, {
+              method: "POST",
+              headers: {
+                Authorization: authHeader,
+                "Content-Type": "application/x-www-form-urlencoded",
+              },
+              body: form.toString(),
+            });
+            if (res.ok) {
+              dispatchedCount += 1;
+              await saveWhatsAppReplyTarget(hashWhatsAppAddress(to), circleCode);
+            } else {
+              const errJson = (await res.json().catch(() => ({}))) as {
+                message?: string;
+              };
+              errors.push(
+                `${contact.relation || contact.name || "Contact"}: ${
+                  errJson.message || `HTTP ${res.status}`
+                }`,
+              );
+            }
+          } catch (err) {
+            errors.push(
+              `${contact.relation || "Contact"}: ${
+                err instanceof Error ? err.message : "Network error"
+              }`,
+            );
+          }
+        }),
+      );
+    } else if (whatsappContentSid) {
+      mode = "twilio";
+      channel = "whatsapp";
+      await Promise.all(
+        contacts.map(async (contact) => {
+          const e164 = normalizeE164(contact.whatsappNumber || "");
+          if (!e164) return;
+          const to = `whatsapp:${e164}`;
+          try {
+            const form = new URLSearchParams({
+              From: whatsappFrom,
+              To: to,
+              ContentSid: whatsappContentSid,
+              ContentVariables: JSON.stringify({
                 "1": `${riderName} — ${trackUrl}`,
                 "2": isTest
                   ? "SaathCall Test Connected"
                   : location?.address || triggerReason,
               }),
-            );
-          } else {
-            form.set("Body", previewText);
-          }
-          const res = await fetch(endpoint, {
-            method: "POST",
-            headers: {
-              Authorization: authHeader,
-              "Content-Type": "application/x-www-form-urlencoded",
-            },
-            body: form.toString(),
-          });
-          if (res.ok) {
-            dispatchedCount += 1;
-            // Save one-way hash -> circleCode so recipient can reply "SAFE"
-            await saveWhatsAppReplyTarget(hashWhatsAppAddress(to), circleCode);
-          } else {
-            const errJson = (await res.json().catch(() => ({}))) as {
-              message?: string;
-              code?: number;
-            };
+            });
+            const res = await fetch(endpoint, {
+              method: "POST",
+              headers: {
+                Authorization: authHeader,
+                "Content-Type": "application/x-www-form-urlencoded",
+              },
+              body: form.toString(),
+            });
+            if (res.ok) {
+              dispatchedCount += 1;
+              await saveWhatsAppReplyTarget(hashWhatsAppAddress(to), circleCode);
+            } else {
+              const errJson = (await res.json().catch(() => ({}))) as {
+                message?: string;
+              };
+              errors.push(
+                `${contact.relation || contact.name || "Contact"}: ${
+                  errJson.message || `HTTP ${res.status}`
+                }`,
+              );
+            }
+          } catch (err) {
             errors.push(
-              `${contact.relation || contact.name || "Contact"}: ${
-                errJson.message || `HTTP ${res.status}`
+              `${contact.relation || "Contact"}: ${
+                err instanceof Error ? err.message : "Network error"
               }`,
             );
           }
-        } catch (err) {
-          errors.push(
-            `${contact.relation || "Contact"}: ${
-              err instanceof Error ? err.message : "Network error"
-            }`,
-          );
-        }
-      }),
-    );
+        }),
+      );
+    } else {
+      errors.push(
+        "Add TWILIO_SMS_FROM (your free Twilio phone number) in Vercel Environment Variables and Redeploy.",
+      );
+    }
   }
 
-  // Update the ephemeral session preview + timeline (WITHOUT saving phone numbers)
   if (!isTest) {
     const { session } = await getSosSession(circleCode);
     if (session) {
       const now = new Date().toISOString();
+      const channelLabel = channel === "sms" ? "SMS" : "WhatsApp";
       const updated = {
         ...session,
         whatsappDispatched: mode === "twilio" && dispatchedCount > 0,
         whatsappPreviewText: previewText,
         timeline: [
           {
-            id: `evt-wa-${Date.now()}`,
+            id: `evt-alert-${Date.now()}`,
             type: "WHATSAPP_ALERT" as const,
             title:
               mode === "twilio" && dispatchedCount > 0
-                ? `WhatsApp SOS Sent (${dispatchedCount} contact${dispatchedCount > 1 ? "s" : ""})`
-                : "WhatsApp SOS Alert Ready (Preview Mode)",
+                ? `${channelLabel} SOS Alert Sent (${dispatchedCount} contact${dispatchedCount > 1 ? "s" : ""})`
+                : "SOS Alert Ready (Preview Mode)",
             detail:
               mode === "twilio" && dispatchedCount > 0
-                ? "Automated alert with live tracking link delivered."
-                : errors[0] || "Twilio keys unset — live alert preview generated on dashboard.",
+                ? `Automated ${channelLabel} alert with live map link delivered.`
+                : errors[0] || "Alert preview generated on dashboard.",
             timestamp: now,
           },
           ...session.timeline,
@@ -239,6 +282,7 @@ export async function POST(request: NextRequest) {
   return NextResponse.json(
     {
       mode,
+      channel,
       dispatchedCount,
       errors,
       previewText,
