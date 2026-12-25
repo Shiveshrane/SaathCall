@@ -132,6 +132,8 @@ export async function POST(request: NextRequest) {
   const authToken = process.env.TWILIO_AUTH_TOKEN?.trim();
   const fromWhatsApp =
     process.env.TWILIO_WHATSAPP_FROM?.trim() || "whatsapp:+17372508034";
+  const contentSid = process.env.TWILIO_WHATSAPP_CONTENT_SID?.trim();
+  const trackUrl = `${appUrl}/family/${circleCode}`;
 
   let mode: "twilio" | "preview" = "preview";
   let dispatchedCount = 0;
@@ -154,8 +156,21 @@ export async function POST(request: NextRequest) {
           const form = new URLSearchParams({
             From: fromWhatsApp,
             To: to,
-            Body: previewText,
           });
+          if (contentSid) {
+            form.set("ContentSid", contentSid);
+            form.set(
+              "ContentVariables",
+              JSON.stringify({
+                "1": `${riderName} — ${trackUrl}`,
+                "2": isTest
+                  ? "SaathCall Test Connected"
+                  : location?.address || triggerReason,
+              }),
+            );
+          } else {
+            form.set("Body", previewText);
+          }
           const res = await fetch(endpoint, {
             method: "POST",
             headers: {
