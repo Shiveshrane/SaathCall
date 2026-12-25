@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  ArrowLeft,
   Grid3x3,
   MicOff,
   NotebookPen,
@@ -43,24 +44,45 @@ export default function FakeCallScreen({
   const [isHeld, setIsHeld] = useState(false);
   const [showKeypad, setShowKeypad] = useState(false);
   const [digits, setDigits] = useState("");
+  const onEndCallRef = useRef(onEndCall);
+  onEndCallRef.current = onEndCall;
 
   useEffect(() => {
     const timer = setInterval(() => {
       setElapsedSeconds((s) => s + 1);
     }, 1000);
-    return () => clearInterval(timer);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onEndCallRef.current();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, []);
 
   return (
     <div
-      className="safe-top safe-bottom fixed inset-0 z-50 flex flex-col items-center justify-between px-7 py-10 text-white"
+      className="safe-top safe-bottom fixed inset-0 z-50 flex flex-col items-center justify-between px-7 py-8 text-white"
       style={{
         background:
           "radial-gradient(circle at 50% 18%, #161d29 0%, #090b10 55%, #050608 100%)",
       }}
     >
+      <div className="flex w-full max-w-md items-center justify-start">
+        <button
+          type="button"
+          onClick={onEndCall}
+          className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs text-zinc-400 transition hover:bg-white/10 hover:text-white"
+          aria-label="Back"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back
+        </button>
+      </div>
+
       {/* Caller identity & timer */}
-      <div className="flex flex-col items-center pt-6 text-center">
+      <div className="flex flex-col items-center text-center">
         <div
           className={`flex h-20 w-20 items-center justify-center rounded-full ${persona.avatarBg} ring-1 ring-white/15`}
         >

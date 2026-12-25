@@ -1,18 +1,33 @@
 "use client";
 
-import { createDefaultCircleConfig } from "@/lib/mockData";
-import type { FamilyContact, RiderCircleConfig } from "@/lib/types";
+import {
+  DEFAULT_CATCHPHRASES,
+  DEFAULT_PERSONAS,
+  createDefaultCircleConfig,
+} from "@/lib/mockData";
+import type {
+  DisguiseAppId,
+  FamilyContact,
+  PersonaConfig,
+  RiderCircleConfig,
+} from "@/lib/types";
 
 const DB_NAME = "saathcall_device_db";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const PROFILE_STORE = "profile";
 const CONTACTS_STORE = "contacts";
+const PERSONAS_STORE = "personas";
 const PROFILE_KEY = "primary";
 const LEGACY_LOCALSTORAGE_KEY = "saathcall:circle:v1";
 
 export type LocalDbBackend = "indexeddb" | "localstorage";
 
-type StoredProfile = Omit<RiderCircleConfig, "contacts">;
+type StoredProfile = Omit<RiderCircleConfig, "contacts" | "personas"> & {
+  /** Legacy v1 field kept only for seamless migration */
+  catchphrase?: string;
+};
+
+const VALID_APPS: DisguiseAppId[] = ["calculator", "notes", "journal"];
 
 function normalizeLocalCode(raw: string): string {
   const cleaned = raw
@@ -41,6 +56,9 @@ function openDeviceDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(CONTACTS_STORE)) {
         db.createObjectStore(CONTACTS_STORE, { keyPath: "id" });
       }
+      if (!db.objectStoreNames.contains(PERSONAS_STORE)) {
+        db.createObjectStore(PERSONAS_STORE, { keyPath: "id" });
+      }
     };
 
     request.onsuccess = () => resolve(request.result);
@@ -48,17 +66,79 @@ function openDeviceDb(): Promise<IDBDatabase> {
   });
 }
 
-function sanitizeConfig(input: RiderCircleConfig): RiderCircleConfig {
+function normalizeCatchphrases(
+  list: unknown,
+  legacySingle?: unknown,
+): string[] {
+  const items: string[] = [];
+  if (Array.isArray(list)) {
+    for (const entry of list) {
+      if (typeof entry === "string" && entry.trim()) {
+        items.push(entry.trim().slice(0, 120));
+      }
+    }
+  } else if (typeof legacySingle === "string" && legacySingle.trim()) {
+    items.push(legacySingle.trim().slice(0, 120));
+  }
+
+  for (const fallback of DEFAULT_CATCHPHRASES) {
+    if (items.length >= 2) break;
+    if (!items.includes(fallback)) items.push(fallback);
+  }
+  return items;
+}
+
+function normalizePersonas(list: unknown): PersonaConfig[] {
+  if (!Array.isArray(list) || list.length === 0) {
+    return DEFAULT_PERSONAS.map((p) => ({ ...p }));
+  }
+  const cleaned = list
+    .map((p, idx) => {
+      const obj = (p ?? {}) as Partial<PersonaConfig>;
+      const displayName = (obj.displayName || "").trim();
+      if (!displayName) return null;
+      return {
+        id: obj.id?.trim() || `persona-${idx + 1}`,
+        displayName: displayName.slice(0, 32),
+        relationLabel: (obj.relationLabel || "Family").trim().slice(0, 24),
+        phoneDisplay: (obj.phoneDisplay || "+91 98200 ••000").trim().slice(0, 24),
+        avatarBg: obj.avatarBg || "bg-slate-700",
+        language: obj.language || "hi-IN",
+        openingLine:
+          (obj.openingLine || "").trim() ||
+          `Hello, kahan tak pahunche? Main gate par hi wait kar raha hoon.`,
+        covertReassuranceLine:
+          (obj.covertReassuranceLine || "").trim() ||
+          `Theek hai, maine live location aur cab number note kar liya hai. Line par hi rehna.`,
+      } satisfies PersonaConfig;
+    })
+    .filter((p): p is PersonaConfig => p !== null);
+
+  return cleaned.length > 0 ? cleaned : DEFAULT_PERSONAS.map((p) => ({ ...p }));
+}
+
+function sanitizeConfig(
+  input: Partial<RiderCircleConfig> & { catchphrase?: string },
+): RiderCircleConfig {
   const defaults = createDefaultCircleConfig();
+  const personas = normalizePersonas(input.personas);
+  const rawShortcut = input.disguiseShortcut ?? defaults.disguiseShortcut;
+  const appId = VALID_APPS.includes(rawShortcut.appId)
+    ? rawShortcut.appId
+    : defaults.disguiseShortcut.appId;
+  const defaultPersonaId = personas.some((p) => p.id === rawShortcut.defaultPersonaId)
+    ? rawShortcut.defaultPersonaId
+    : personas[0].id;
+
   return {
     ...defaults,
     ...input,
     circleCode: normalizeLocalCode(input.circleCode || defaults.circleCode),
-    riderName: input.riderName.trim() || defaults.riderName,
+    riderName: (input.riderName || "").trim() || defaults.riderName,
     riderPhone: (input.riderPhone || "").trim(),
-    catchphrase: input.catchphrase.trim() || defaults.catchphrase,
-    safeEndPin: /^\d{4}$/.test(input.safeEndPin.trim())
-      ? input.safeEndPin.trim()
+    catchphrases: normalizeCatchphrases(input.catchphrases, input.catchphrase),
+    safeEndPin: /^\d{4}$/.test((input.safeEndPin || "").trim())
+      ? (input.safeEndPin || "").trim()
       : defaults.safeEndPin,
     cabDetails: (input.cabDetails || "").trim(),
     destination: (input.destination || "").trim(),
@@ -71,6 +151,17 @@ function sanitizeConfig(input: RiderCircleConfig): RiderCircleConfig {
           preferredLanguage: c.preferredLanguage || input.preferredLanguage || "hi-IN",
         }))
       : defaults.contacts,
+    personas,
+    disguiseShortcut: {
+      appId,
+      failToOpenEnabled:
+        rawShortcut.failToOpenEnabled !== undefined
+          ? Boolean(rawShortcut.failToOpenEnabled)
+          : true,
+      defaultPersonaId,
+      triggerTiming:
+        rawShortcut.triggerTiming === "instant" ? "instant" : "random_1_10s",
+    },
     updatedAt: new Date().toISOString(),
   };
 }
@@ -79,13 +170,10 @@ function readLocalStorageFallback(): RiderCircleConfig | null {
   try {
     const raw = window.localStorage.getItem(LEGACY_LOCALSTORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<RiderCircleConfig>;
-    const defaults = createDefaultCircleConfig();
-    return {
-      ...defaults,
-      ...parsed,
-      contacts: Array.isArray(parsed.contacts) ? parsed.contacts : defaults.contacts,
+    const parsed = JSON.parse(raw) as Partial<RiderCircleConfig> & {
+      catchphrase?: string;
     };
+    return sanitizeConfig(parsed);
   } catch {
     return null;
   }
@@ -100,7 +188,7 @@ function writeLocalStorageFallback(config: RiderCircleConfig): void {
 }
 
 /**
- * Loads the rider's Safety Circle (contacts, phone numbers, catchphrase, PIN)
+ * Loads the rider's Safety Circle (contacts, personas, catchphrases, PIN, disguise shortcut)
  * strictly from the mobile device's local IndexedDB database.
  * Never makes any network request.
  */
@@ -113,15 +201,21 @@ export async function loadLocalCircleConfig(): Promise<{
     const result = await new Promise<{
       profile: StoredProfile | undefined;
       contacts: FamilyContact[];
+      personas: PersonaConfig[];
     }>((resolve, reject) => {
-      const tx = db.transaction([PROFILE_STORE, CONTACTS_STORE], "readonly");
+      const tx = db.transaction(
+        [PROFILE_STORE, CONTACTS_STORE, PERSONAS_STORE],
+        "readonly",
+      );
       const profileReq = tx.objectStore(PROFILE_STORE).get(PROFILE_KEY);
       const contactsReq = tx.objectStore(CONTACTS_STORE).getAll();
+      const personasReq = tx.objectStore(PERSONAS_STORE).getAll();
 
       tx.oncomplete = () => {
         resolve({
           profile: profileReq.result as StoredProfile | undefined,
           contacts: (contactsReq.result as FamilyContact[]) ?? [],
+          personas: (personasReq.result as PersonaConfig[]) ?? [],
         });
       };
       tx.onerror = () => reject(tx.error ?? new Error("Failed reading IndexedDB"));
@@ -129,17 +223,14 @@ export async function loadLocalCircleConfig(): Promise<{
     db.close();
 
     if (result.profile) {
-      return {
-        config: {
-          ...createDefaultCircleConfig(),
-          ...result.profile,
-          contacts: result.contacts,
-        },
-        backend: "indexeddb",
-      };
+      const hydrated = sanitizeConfig({
+        ...result.profile,
+        contacts: result.contacts,
+        personas: result.personas.length > 0 ? result.personas : undefined,
+      });
+      return { config: hydrated, backend: "indexeddb" };
     }
 
-    // First run on this device: seed IndexedDB from any existing localStorage or defaults
     const seed = sanitizeConfig(readLocalStorageFallback() ?? createDefaultCircleConfig());
     await saveLocalCircleConfig(seed);
     return { config: seed, backend: "indexeddb" };
@@ -150,9 +241,8 @@ export async function loadLocalCircleConfig(): Promise<{
 }
 
 /**
- * Persists the rider's Safety Circle (contacts, phone numbers, catchphrase, PIN)
- * strictly on-device in IndexedDB (installed with the PWA).
- * Never sends personal contacts, catchphrase, or PIN to any server.
+ * Persists the rider's Safety Circle strictly on-device in IndexedDB.
+ * Never sends contacts, personas, catchphrases, or PIN to any server.
  */
 export async function saveLocalCircleConfig(
   rawConfig: RiderCircleConfig,
@@ -162,16 +252,25 @@ export async function saveLocalCircleConfig(
 
   try {
     const db = await openDeviceDb();
-    const { contacts, ...profile } = config;
+    const { contacts, personas, ...profile } = config;
 
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction([PROFILE_STORE, CONTACTS_STORE], "readwrite");
+      const tx = db.transaction(
+        [PROFILE_STORE, CONTACTS_STORE, PERSONAS_STORE],
+        "readwrite",
+      );
       tx.objectStore(PROFILE_STORE).put(profile satisfies StoredProfile, PROFILE_KEY);
 
       const contactsStore = tx.objectStore(CONTACTS_STORE);
       contactsStore.clear();
       for (const contact of contacts) {
         contactsStore.put(contact);
+      }
+
+      const personasStore = tx.objectStore(PERSONAS_STORE);
+      personasStore.clear();
+      for (const persona of personas) {
+        personasStore.put(persona);
       }
 
       tx.oncomplete = () => resolve();
@@ -182,26 +281,5 @@ export async function saveLocalCircleConfig(
     return { config, backend: "indexeddb" };
   } catch {
     return { config, backend: "localstorage" };
-  }
-}
-
-export async function clearLocalDeviceDb(): Promise<void> {
-  try {
-    window.localStorage.removeItem(LEGACY_LOCALSTORAGE_KEY);
-  } catch {
-    // ignore
-  }
-  try {
-    const db = await openDeviceDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction([PROFILE_STORE, CONTACTS_STORE], "readwrite");
-      tx.objectStore(PROFILE_STORE).clear();
-      tx.objectStore(CONTACTS_STORE).clear();
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-    db.close();
-  } catch {
-    // ignore
   }
 }

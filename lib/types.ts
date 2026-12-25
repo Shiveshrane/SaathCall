@@ -6,7 +6,7 @@ export type SupportedLanguage =
   | "kn-IN"
   | "en-IN";
 
-export type PersonaId = "papa" | "maa" | "didi";
+export type PersonaId = string;
 
 export interface PersonaConfig {
   id: PersonaId;
@@ -14,8 +14,20 @@ export interface PersonaConfig {
   relationLabel: string;
   phoneDisplay: string;
   avatarBg: string;
+  language: SupportedLanguage;
   openingLine: string;
   covertReassuranceLine: string;
+}
+
+export type DisguiseAppId = "calculator" | "notes" | "journal";
+
+export type DisguiseTriggerTiming = "random_1_10s" | "instant";
+
+export interface DisguiseShortcutConfig {
+  appId: DisguiseAppId;
+  failToOpenEnabled: boolean;
+  defaultPersonaId: PersonaId;
+  triggerTiming: DisguiseTriggerTiming;
 }
 
 export type AppScreenMode =
@@ -46,7 +58,8 @@ export interface RiderCircleConfig {
   circleCode: string;
   riderName: string;
   riderPhone: string;
-  catchphrase: string;
+  /** Minimum 2 secret innocent-sounding catchphrases */
+  catchphrases: string[];
   safeEndPin: string;
   cabDetails: string;
   destination: string;
@@ -54,6 +67,8 @@ export interface RiderCircleConfig {
   standbyAutoRing: boolean;
   mockMode: boolean;
   contacts: FamilyContact[];
+  personas: PersonaConfig[];
+  disguiseShortcut: DisguiseShortcutConfig;
   updatedAt: string;
 }
 

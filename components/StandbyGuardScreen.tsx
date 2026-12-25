@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Lock } from "lucide-react";
+import { ArrowLeft, Lock } from "lucide-react";
 
 interface StandbyGuardScreenProps {
   isCovertSosLive: boolean;
@@ -21,6 +21,8 @@ export default function StandbyGuardScreen({
   const [now, setNow] = useState<Date>(() => new Date());
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTapRef = useRef<number>(0);
+  const onExitRef = useRef(onExit);
+  onExitRef.current = onExit;
 
   useEffect(() => {
     const interval = setInterval(() => setNow(new Date()), 1000);
@@ -51,7 +53,12 @@ export default function StandbyGuardScreen({
   }, []);
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onExitRef.current();
+    };
+    window.addEventListener("keydown", onKeyDown);
     return () => {
+      window.removeEventListener("keydown", onKeyDown);
       if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
     };
   }, []);
@@ -89,8 +96,18 @@ export default function StandbyGuardScreen({
   });
 
   return (
-    <div className="safe-top safe-bottom fixed inset-0 z-50 flex flex-col items-center justify-between bg-[#050507] px-6 py-16 text-zinc-400 select-none">
-      <div className="h-4" />
+    <div className="safe-top safe-bottom fixed inset-0 z-50 flex flex-col items-center justify-between bg-[#050507] px-6 py-8 text-zinc-400 select-none">
+      <div className="flex w-full max-w-md items-center justify-start">
+        <button
+          type="button"
+          onClick={onExit}
+          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-zinc-500 transition hover:bg-zinc-900 hover:text-zinc-300"
+          aria-label="Back to home"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back
+        </button>
+      </div>
 
       {/* Dimmed clock + tiny 6px dim-green dot when covert SOS is live */}
       <button

@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  KeyRound,
   Plus,
   Save,
   Shield,
@@ -40,10 +41,10 @@ export default function FamilyCircleManager({
   localDbBackend,
   saveMessage,
 }: FamilyCircleManagerProps) {
-  const [showCatchphrase, setShowCatchphrase] = useState(false);
+  const [showCatchphrases, setShowCatchphrases] = useState(false);
   const [showPin, setShowPin] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [pinError, setPinError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const sharePath = `/family/${config.circleCode}`;
 
@@ -76,6 +77,24 @@ export default function FamilyCircleManager({
     onChange({ ...config, contacts: config.contacts.filter((c) => c.id !== id) });
   };
 
+  const updateCatchphrase = (index: number, value: string) => {
+    const next = [...config.catchphrases];
+    next[index] = value;
+    updateField("catchphrases", next);
+  };
+
+  const addCatchphrase = () => {
+    updateField("catchphrases", [...config.catchphrases, ""]);
+  };
+
+  const removeCatchphrase = (index: number) => {
+    if (config.catchphrases.length <= 2) return;
+    updateField(
+      "catchphrases",
+      config.catchphrases.filter((_, i) => i !== index),
+    );
+  };
+
   const handleCopy = async () => {
     try {
       const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -90,14 +109,22 @@ export default function FamilyCircleManager({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!/^\d{4}$/.test(config.safeEndPin.trim())) {
-      setPinError("Safe-End PIN must be exactly 4 digits.");
+      setFormError("Safe-End PIN must be exactly 4 digits.");
       return;
     }
-    setPinError(null);
+    const filledCatchphrases = config.catchphrases
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (filledCatchphrases.length < 2) {
+      setFormError("Please keep at least 2 non-empty secret catchphrases.");
+      return;
+    }
+    setFormError(null);
     await onSave({
       ...config,
       riderName: config.riderName.trim(),
-      catchphrase: config.catchphrase.trim(),
+      riderPhone: config.riderPhone.trim(),
+      catchphrases: filledCatchphrases,
       safeEndPin: config.safeEndPin.trim(),
       cabDetails: config.cabDetails.trim(),
       destination: config.destination.trim(),
@@ -111,267 +138,47 @@ export default function FamilyCircleManager({
   };
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="space-y-4 rounded-2xl border border-zinc-800/90 bg-zinc-950/80 p-4"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Shield className="h-4 w-4 text-emerald-400" />
-          <h2 className="text-sm font-semibold tracking-tight text-zinc-100">
-            Safety Circle Setup
-          </h2>
+    <form onSubmit={handleSubmit} className="space-y-4">
+      {/* Section 1: Family Contacts (On-Device Database) */}
+      <div className="space-y-3 rounded-2xl border border-zinc-800/90 bg-zinc-950/85 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Users className="h-4 w-4 text-emerald-400" />
+            <h2 className="text-sm font-semibold text-zinc-100">
+              Trusted Family Members ({config.contacts.length})
+            </h2>
+          </div>
+          <span
+            className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+              saveState === "saved"
+                ? "bg-emerald-500/15 text-emerald-300"
+                : "bg-amber-500/15 text-amber-300"
+            }`}
+          >
+            {saveState === "saved"
+              ? localDbBackend === "indexeddb"
+                ? "On-Device DB"
+                : "Local Storage"
+              : "Unsaved"}
+          </span>
         </div>
-        <span
-          className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-            saveState === "saved"
-              ? "bg-emerald-500/15 text-emerald-300"
-              : "bg-amber-500/15 text-amber-300"
-          }`}
-        >
-          {saveState === "saved"
-            ? localDbBackend === "indexeddb"
-              ? "On-Device DB (IndexedDB)"
-              : "On-Device Storage"
-            : "Unsaved Changes"}
-        </span>
-      </div>
 
-      {/* Shareable family URL */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-3">
-        <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-          Family Live Tracking Link
+        <p className="text-[11px] text-zinc-500">
+          Stored privately on this phone ({localDbBackend === "indexeddb" ? "IndexedDB" : "local"}). Phone numbers never leave your device to a cloud database.
         </p>
-        <div className="mt-1.5 flex items-center gap-2">
-          <code className="min-w-0 flex-1 truncate rounded-lg bg-black/50 px-2.5 py-1.5 text-xs text-emerald-300">
-            {sharePath}
-          </code>
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-200 transition hover:bg-zinc-700"
-            title="Copy tracking link"
-          >
-            {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-          </button>
-          <a
-            href={sharePath}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20"
-          >
-            Open
-            <ExternalLink className="h-3 w-3" />
-          </a>
-        </div>
-      </div>
 
-      {/* Rider core fields */}
-      <div className="grid grid-cols-2 gap-3">
-        <label className="block">
-          <span className="text-[11px] font-medium text-zinc-400">Rider Name</span>
-          <input
-            type="text"
-            value={config.riderName}
-            onChange={(e) => updateField("riderName", e.target.value)}
-            placeholder="Ananya"
-            className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none"
-          />
-        </label>
-        <label className="block">
-          <span className="text-[11px] font-medium text-zinc-400">Circle Code</span>
-          <input
-            type="text"
-            value={config.circleCode}
-            onChange={(e) => updateField("circleCode", e.target.value)}
-            placeholder="ananya-9482"
-            className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none"
-          />
-        </label>
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <label className="block">
-          <span className="text-[11px] font-medium text-zinc-400">
-            Secret Catchphrase (sounds innocent)
-          </span>
-          <div className="relative mt-1">
-            <input
-              type={showCatchphrase ? "text" : "password"}
-              value={config.catchphrase}
-              onChange={(e) => updateField("catchphrase", e.target.value)}
-              placeholder="blue file bag mein hai"
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-900 py-2 pl-3 pr-9 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => setShowCatchphrase((v) => !v)}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200"
-              aria-label="Toggle catchphrase visibility"
-            >
-              {showCatchphrase ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-          </div>
-        </label>
-
-        <label className="block">
-          <span className="text-[11px] font-medium text-zinc-400">4-Digit Safe-End PIN</span>
-          <div className="relative mt-1">
-            <input
-              type={showPin ? "text" : "password"}
-              inputMode="numeric"
-              maxLength={4}
-              value={config.safeEndPin}
-              onChange={(e) =>
-                updateField("safeEndPin", e.target.value.replace(/\D/g, "").slice(0, 4))
-              }
-              placeholder="2580"
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-900 py-2 pl-3 pr-9 text-sm tracking-[0.3em] text-zinc-100 placeholder:tracking-normal placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPin((v) => !v)}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200"
-              aria-label="Toggle PIN visibility"
-            >
-              {showPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-          </div>
-          {pinError && <p className="mt-1 text-[11px] text-amber-400">{pinError}</p>}
-        </label>
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <label className="block">
-          <span className="text-[11px] font-medium text-zinc-400">Cab / Auto Details</span>
-          <input
-            type="text"
-            value={config.cabDetails}
-            onChange={(e) => updateField("cabDetails", e.target.value)}
-            placeholder="MH 02 DN 4821 • White Dzire"
-            className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none"
-          />
-        </label>
-        <label className="block">
-          <span className="text-[11px] font-medium text-zinc-400">Destination</span>
-          <input
-            type="text"
-            value={config.destination}
-            onChange={(e) => updateField("destination", e.target.value)}
-            placeholder="Bandra West, Mumbai"
-            className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none"
-          />
-        </label>
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <label className="block">
-          <span className="text-[11px] font-medium text-zinc-400">Preferred Language</span>
-          <select
-            value={config.preferredLanguage}
-            onChange={(e) =>
-              updateField("preferredLanguage", e.target.value as SupportedLanguage)
-            }
-            className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
-          >
-            {LANGUAGE_OPTIONS.map((lang) => (
-              <option key={lang.code} value={lang.code}>
-                {lang.label} ({lang.nativeLabel})
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="block">
-          <span className="text-[11px] font-medium text-zinc-400">Rider Phone (optional)</span>
-          <input
-            type="tel"
-            value={config.riderPhone}
-            onChange={(e) => updateField("riderPhone", e.target.value)}
-            placeholder="+91 98200 11223"
-            className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none"
-          />
-        </label>
-      </div>
-
-      {/* Toggles */}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <button
-          type="button"
-          onClick={() => updateField("standbyAutoRing", !config.standbyAutoRing)}
-          className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-900/60 px-3 py-2.5 text-left transition hover:border-zinc-700"
-        >
-          <div>
-            <p className="text-xs font-medium text-zinc-200">Standby Auto-Ring</p>
-            <p className="text-[10px] text-zinc-500">Ring decoy call on trigger</p>
-          </div>
-          <span
-            className={`h-5 w-9 rounded-full p-0.5 transition ${
-              config.standbyAutoRing ? "bg-emerald-500" : "bg-zinc-700"
-            }`}
-          >
-            <span
-              className={`block h-4 w-4 rounded-full bg-white transition ${
-                config.standbyAutoRing ? "translate-x-4" : "translate-x-0"
-              }`}
-            />
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => updateField("mockMode", !config.mockMode)}
-          className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-900/60 px-3 py-2.5 text-left transition hover:border-zinc-700"
-        >
-          <div>
-            <p className="text-xs font-medium text-zinc-200">Mock Mode (0 Credits)</p>
-            <p className="text-[10px] text-zinc-500">
-              {config.mockMode ? "Safe demo mode active" : "Live AI armed (Phase 3)"}
-            </p>
-          </div>
-          <span
-            className={`h-5 w-9 rounded-full p-0.5 transition ${
-              config.mockMode ? "bg-emerald-500" : "bg-amber-500"
-            }`}
-          >
-            <span
-              className={`block h-4 w-4 rounded-full bg-white transition ${
-                config.mockMode ? "translate-x-4" : "translate-x-0"
-              }`}
-            />
-          </span>
-        </button>
-      </div>
-
-      {/* Contacts */}
-      <div className="space-y-2.5 pt-1">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-300">
-            <Users className="h-3.5 w-3.5 text-zinc-400" />
-            Trusted Family Contacts ({config.contacts.length})
-          </div>
-          <button
-            type="button"
-            onClick={addContact}
-            className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-200 transition hover:bg-zinc-800"
-          >
-            <Plus className="h-3 w-3" />
-            Add
-          </button>
-        </div>
-
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           {config.contacts.map((contact) => (
             <div
               key={contact.id}
-              className="rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-2.5"
+              className="rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-3"
             >
               <div className="grid grid-cols-12 gap-2">
                 <input
                   type="text"
                   value={contact.name}
                   onChange={(e) => updateContact(contact.id, { name: e.target.value })}
-                  placeholder="Full name"
+                  placeholder="Name (e.g. Rajesh)"
                   className="col-span-5 rounded-lg border border-zinc-800 bg-black/40 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
                 />
                 <input
@@ -411,17 +218,241 @@ export default function FamilyCircleManager({
                 onChange={(e) =>
                   updateContact(contact.id, { whatsappNumber: e.target.value })
                 }
-                placeholder="WhatsApp number (+91...)"
+                placeholder="WhatsApp / Phone (+91...)"
                 className="mt-2 w-full rounded-lg border border-zinc-800 bg-black/40 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
               />
             </div>
           ))}
         </div>
+
+        <button
+          type="button"
+          onClick={addContact}
+          className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-zinc-700 bg-zinc-900/40 py-2 text-xs font-medium text-zinc-300 transition hover:border-emerald-500/50 hover:text-emerald-300"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Add Family Member
+        </button>
       </div>
 
-      <div className="flex items-center justify-between gap-3 pt-1">
-        <p className="text-[11px] text-zinc-500">
-          {saveMessage || "Stored strictly on this device — never uploaded to a database."}
+      {/* Section 2: Secret Catchphrases (Min 2, Add More) */}
+      <div className="space-y-3 rounded-2xl border border-zinc-800/90 bg-zinc-950/85 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <KeyRound className="h-4 w-4 text-emerald-400" />
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-100">
+                Secret Catchphrases ({config.catchphrases.length})
+              </h2>
+              <p className="text-[11px] text-zinc-500">
+                Minimum 2 innocent-sounding phrases — say any one to trigger covert SOS.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowCatchphrases((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
+          >
+            {showCatchphrases ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            {showCatchphrases ? "Hide" : "Show"}
+          </button>
+        </div>
+
+        <div className="space-y-2">
+          {config.catchphrases.map((phrase, idx) => (
+            <div key={idx} className="flex items-center gap-2">
+              <span className="w-6 shrink-0 text-center font-mono text-[11px] text-zinc-500">
+                #{idx + 1}
+              </span>
+              <input
+                type={showCatchphrases ? "text" : "password"}
+                value={phrase}
+                onChange={(e) => updateCatchphrase(idx, e.target.value)}
+                placeholder={
+                  idx === 0
+                    ? "e.g. blue file bag mein hai"
+                    : idx === 1
+                      ? "e.g. chai thandi ho rahi hai"
+                      : "Add another innocent phrase..."
+                }
+                className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => removeCatchphrase(idx)}
+                disabled={config.catchphrases.length <= 2}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-400 transition hover:text-rose-400 disabled:opacity-30"
+                title={
+                  config.catchphrases.length <= 2
+                    ? "Minimum 2 catchphrases required"
+                    : "Remove catchphrase"
+                }
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={addCatchphrase}
+          className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-zinc-700 bg-zinc-900/40 py-2 text-xs font-medium text-zinc-300 transition hover:border-emerald-500/50 hover:text-emerald-300"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Add Another Catchphrase
+        </button>
+      </div>
+
+      {/* Section 3: Your Info, PIN & Family Tracking Link */}
+      <div className="space-y-3 rounded-2xl border border-zinc-800/90 bg-zinc-950/85 p-4">
+        <div className="flex items-center gap-2">
+          <Shield className="h-4 w-4 text-emerald-400" />
+          <h2 className="text-sm font-semibold text-zinc-100">
+            Your Safety Profile &amp; PIN
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="text-[11px] font-medium text-zinc-400">Your Name</span>
+            <input
+              type="text"
+              value={config.riderName}
+              onChange={(e) => updateField("riderName", e.target.value)}
+              placeholder="Ananya"
+              className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </label>
+          <label className="block">
+            <span className="text-[11px] font-medium text-zinc-400">Your Phone</span>
+            <input
+              type="tel"
+              value={config.riderPhone}
+              onChange={(e) => updateField("riderPhone", e.target.value)}
+              placeholder="+91 98200 11223"
+              className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </label>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="text-[11px] font-medium text-zinc-400">
+              4-Digit Safe-End PIN
+            </span>
+            <div className="relative mt-1">
+              <input
+                type={showPin ? "text" : "password"}
+                inputMode="numeric"
+                maxLength={4}
+                value={config.safeEndPin}
+                onChange={(e) =>
+                  updateField("safeEndPin", e.target.value.replace(/\D/g, "").slice(0, 4))
+                }
+                placeholder="2580"
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 py-2 pl-3 pr-9 text-sm tracking-[0.28em] text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPin((v) => !v)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200"
+                aria-label="Toggle PIN visibility"
+              >
+                {showPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </label>
+
+          <label className="block">
+            <span className="text-[11px] font-medium text-zinc-400">Language</span>
+            <select
+              value={config.preferredLanguage}
+              onChange={(e) =>
+                updateField("preferredLanguage", e.target.value as SupportedLanguage)
+              }
+              className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+            >
+              {LANGUAGE_OPTIONS.map((lang) => (
+                <option key={lang.code} value={lang.code}>
+                  {lang.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="text-[11px] font-medium text-zinc-400">Cab / Auto Info</span>
+            <input
+              type="text"
+              value={config.cabDetails}
+              onChange={(e) => updateField("cabDetails", e.target.value)}
+              placeholder="MH 02 DN 4821 • Dzire"
+              className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </label>
+          <label className="block">
+            <span className="text-[11px] font-medium text-zinc-400">Destination</span>
+            <input
+              type="text"
+              value={config.destination}
+              onChange={(e) => updateField("destination", e.target.value)}
+              placeholder="Bandra West, Mumbai"
+              className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </label>
+        </div>
+
+        {/* Shareable Tracking URL */}
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-zinc-400">
+              Private Family Map Code
+            </span>
+            <input
+              type="text"
+              value={config.circleCode}
+              onChange={(e) => updateField("circleCode", e.target.value)}
+              className="w-36 rounded-lg border border-zinc-800 bg-black/50 px-2 py-0.5 text-right font-mono text-xs text-emerald-300 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+          <div className="mt-2 flex items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded-lg bg-black/50 px-2.5 py-1.5 text-xs text-zinc-300">
+              {sharePath}
+            </code>
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
+              title="Copy link"
+            >
+              {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+            </button>
+            <a
+              href={sharePath}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
+            >
+              Open
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
+        </div>
+      </div>
+
+      {formError && (
+        <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-300">
+          {formError}
+        </p>
+      )}
+
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-800/80 bg-zinc-950 p-3.5">
+        <p className="text-[11px] text-zinc-400">
+          {saveMessage || "All settings stay privately on your phone."}
         </p>
         <button
           type="submit"

@@ -1,7 +1,7 @@
 import type {
   AnomalyType,
+  DisguiseAppId,
   PersonaConfig,
-  PersonaId,
   RiderCircleConfig,
   SupportedLanguage,
   TelemetryPoint,
@@ -20,38 +20,113 @@ export const LANGUAGE_OPTIONS: Array<{
   { code: "kn-IN", label: "Kannada", nativeLabel: "ಕನ್ನಡ" },
 ];
 
-export const PERSONAS: Record<PersonaId, PersonaConfig> = {
-  papa: {
+export const AVATAR_COLORS = [
+  { label: "Slate", value: "bg-slate-700" },
+  { label: "Zinc", value: "bg-zinc-700" },
+  { label: "Stone", value: "bg-stone-700" },
+  { label: "Emerald", value: "bg-emerald-800" },
+  { label: "Sky", value: "bg-sky-800" },
+  { label: "Indigo", value: "bg-indigo-800" },
+];
+
+export const DEFAULT_PERSONAS: PersonaConfig[] = [
+  {
     id: "papa",
     displayName: "Papa",
     relationLabel: "Father",
     phoneDisplay: "+91 98204 ••118",
     avatarBg: "bg-slate-700",
+    language: "hi-IN",
     openingLine: "Haan beta, kahan tak pahunche? Main aur bhaiya niche hi khade hain.",
     covertReassuranceLine:
-      "Theek hai beta, maine tumhara live location dekh liya aur cab number note kar liya hai. Main gate par hi hoon, 5 minute mein call rakhna mat.",
+      "Theek hai beta, maine tumhara live location dekh liya aur cab number note kar liya hai. Main gate par hi hoon, call rakhna mat.",
   },
-  maa: {
+  {
     id: "maa",
     displayName: "Maa",
     relationLabel: "Mother",
     phoneDisplay: "+91 98192 ••406",
     avatarBg: "bg-zinc-700",
+    language: "hi-IN",
     openingLine: "Hello beta, kitni der lagegi ghar aane mein? Dinner laga diya hai.",
     covertReassuranceLine:
       "Achha beta, koi baat nahi. Papa ko maine phone de diya hai, hum dono tumhari cab track kar rahe hain aur building ke bahar aa rahe hain.",
   },
-  didi: {
+  {
     id: "didi",
     displayName: "Didi",
     relationLabel: "Sister",
     phoneDisplay: "+91 97691 ••824",
     avatarBg: "bg-stone-700",
+    language: "en-IN",
     openingLine: "Hey! Tu nikal gayi kya? Main aur Vikram just gate pe park kar rahe hain.",
     covertReassuranceLine:
       "Got it, sun—Vikram ne tera live pin open kar liya hai and cab details save ho gayi hain. Main line pe hi hoon jab tak tu andar nahi aati.",
   },
+];
+
+export interface DisguiseAppMeta {
+  id: DisguiseAppId;
+  appName: string;
+  shortName: string;
+  tagline: string;
+  iconPath: string;
+  manifestPath: string;
+  routePath: string;
+  accentBg: string;
+  workingTriggerHint: string;
+  crashErrorCode: string;
+}
+
+export const DISGUISE_APPS: Record<DisguiseAppId, DisguiseAppMeta> = {
+  calculator: {
+    id: "calculator",
+    appName: "Calculator",
+    shortName: "Calculator",
+    tagline: "Looks like a standard Android calculator in your app drawer",
+    iconPath: "/icons/calc-192.png",
+    manifestPath: "/manifests/calculator.json",
+    routePath: "/disguise/calculator",
+    accentBg: "bg-orange-500/15 text-orange-300 border-orange-500/30",
+    workingTriggerHint: "Tap '=' twice in a row (or enter your 4-digit PIN + '=') to trigger call",
+    crashErrorCode: "ERR_CALC_INIT_04",
+  },
+  notes: {
+    id: "notes",
+    appName: "Quick Notes",
+    shortName: "Notes",
+    tagline: "Harmless offline notepad for checklists and reminders",
+    iconPath: "/icons/notes-192.png",
+    manifestPath: "/manifests/notes.json",
+    routePath: "/disguise/notes",
+    accentBg: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+    workingTriggerHint: "Tap the 'Quick Notes' title 3 times rapidly to trigger call",
+    crashErrorCode: "ERR_NOTES_DB_12",
+  },
+  journal: {
+    id: "journal",
+    appName: "Daily Journal",
+    shortName: "Journal",
+    tagline: "Private minimal journal that blends naturally on any phone",
+    iconPath: "/icons/journal-192.png",
+    manifestPath: "/manifests/journal.json",
+    routePath: "/disguise/journal",
+    accentBg: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
+    workingTriggerHint: "Tap today's date header 3 times rapidly to trigger call",
+    crashErrorCode: "ERR_SYNC_CACHE_08",
+  },
 };
+
+export const DISGUISE_APP_LIST: DisguiseAppMeta[] = [
+  DISGUISE_APPS.calculator,
+  DISGUISE_APPS.notes,
+  DISGUISE_APPS.journal,
+];
+
+export const DEFAULT_CATCHPHRASES = [
+  "blue file bag mein hai",
+  "chai thandi ho rahi hai",
+];
 
 export function createDefaultCircleConfig(): RiderCircleConfig {
   const defaultMock = process.env.NEXT_PUBLIC_DEFAULT_MOCK !== "false";
@@ -59,7 +134,7 @@ export function createDefaultCircleConfig(): RiderCircleConfig {
     circleCode: "ananya-9482",
     riderName: "Ananya",
     riderPhone: "+91 98200 11223",
-    catchphrase: "blue file bag mein hai",
+    catchphrases: [...DEFAULT_CATCHPHRASES],
     safeEndPin: "2580",
     cabDetails: "MH 02 DN 4821 • White Dzire",
     destination: "Bandra West, Mumbai",
@@ -82,6 +157,13 @@ export function createDefaultCircleConfig(): RiderCircleConfig {
         preferredLanguage: "en-IN",
       },
     ],
+    personas: DEFAULT_PERSONAS.map((p) => ({ ...p })),
+    disguiseShortcut: {
+      appId: "calculator",
+      failToOpenEnabled: true,
+      defaultPersonaId: "papa",
+      triggerTiming: "random_1_10s",
+    },
     updatedAt: new Date().toISOString(),
   };
 }

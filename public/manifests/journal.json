@@ -1,0 +1,25 @@
+{
+  "name": "Daily Journal",
+  "short_name": "Journal",
+  "description": "Private daily thoughts and reflections",
+  "start_url": "/disguise/journal",
+  "scope": "/disguise/journal",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0d0f1a",
+  "theme_color": "#0d0f1a",
+  "icons": [
+    {
+      "src": "/icons/journal-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/journal-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Phone, PhoneOff, UserRound } from "lucide-react";
+import { ArrowLeft, Phone, PhoneOff, UserRound } from "lucide-react";
 import type { PersonaConfig } from "@/lib/types";
 
 interface IncomingCallScreenProps {
@@ -18,6 +18,8 @@ export default function IncomingCallScreen({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const ringIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const vibIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const onDeclineRef = useRef(onDecline);
+  onDeclineRef.current = onDecline;
 
   useEffect(() => {
     const playChime = () => {
@@ -91,16 +93,36 @@ export default function IncomingCallScreen({
     };
   }, []);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onDeclineRef.current();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   return (
     <div
-      className="safe-top safe-bottom fixed inset-0 z-50 flex flex-col items-center justify-between px-8 py-14 text-white"
+      className="safe-top safe-bottom fixed inset-0 z-50 flex flex-col items-center justify-between px-8 py-10 text-white"
       style={{
         background:
           "radial-gradient(circle at 50% 25%, #182334 0%, #090d14 55%, #04060a 100%)",
       }}
     >
+      <div className="flex w-full max-w-md items-center justify-start">
+        <button
+          type="button"
+          onClick={onDecline}
+          className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs text-zinc-400 transition hover:bg-white/10 hover:text-white"
+          aria-label="Back"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back
+        </button>
+      </div>
+
       {/* Top caller identity */}
-      <div className="flex flex-col items-center pt-6 text-center">
+      <div className="flex flex-col items-center text-center">
         <p className="text-xs font-medium uppercase tracking-[0.22em] text-zinc-400">
           Incoming voice call
         </p>

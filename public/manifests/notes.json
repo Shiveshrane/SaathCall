@@ -1,0 +1,25 @@
+{
+  "name": "Quick Notes",
+  "short_name": "Notes",
+  "description": "Simple offline notes and checklists",
+  "start_url": "/disguise/notes",
+  "scope": "/disguise/notes",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#111114",
+  "theme_color": "#111114",
+  "icons": [
+    {
+      "src": "/icons/notes-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/notes-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

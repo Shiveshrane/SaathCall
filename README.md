@@ -8,6 +8,16 @@ When someone feels unsafe in a cab, auto, or empty stretch, an obvious "SOS" app
 
 SaathCall solves this by combining **realistic decoy calls**, a **harmless disguise screen**, **silent catchphrase-triggered SOS**, and a **live family tracking link** — while keeping personal contacts, phone numbers, secret catchphrases, and PINs **strictly on the user's own device**.
 
+## SaathCall vs. Built-in Phone SOS Button
+
+| | Built-in Phone SOS | SaathCall |
+| :--- | :--- | :--- |
+| **When it works** | Reactive — only pulled *after* danger escalates | Preventive + reactive — deters a threat early via a live decoy family call |
+| **Visibility to threat** | Loud siren, countdown, giant red Emergency screen | Completely covert — looks like a normal call or utility screen; only a 6px dim-green dot |
+| **How you trigger it** | Pressing power button 5× rapidly (obvious if watched) | Speaking an innocent secret catchphrase naturally on a call |
+| **If forced to hang up / cancel** | Alert stops immediately | Hanging up closes the call UI while live tracking keeps running until a 4-digit Safe-End PIN |
+| **What family receives** | Static SMS/location link | Live moving map, breadcrumb trail, sudden-stop/deviation alerts & regional-language audio briefing |
+
 ## Core Features
 
 - **1-Tap Decoy Calls (`Papa`, `Maa`, `Didi`):** Launch an instant dark-mode call screen or arm a natural incoming call ring after a random `1–10s` delay.

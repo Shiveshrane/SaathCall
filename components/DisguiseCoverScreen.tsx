@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Activity, BatteryCharging, Cpu, Radio, RefreshCw, Wifi } from "lucide-react";
+import {
+  Activity,
+  ArrowLeft,
+  BatteryCharging,
+  Cpu,
+  Radio,
+  RefreshCw,
+  Wifi,
+} from "lucide-react";
 
 interface DisguiseCoverScreenProps {
   onArmComplete: () => void;
@@ -22,9 +30,16 @@ export default function DisguiseCoverScreen({
 
   const armTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const exitHoldRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onExitRef = useRef(onExitDisguise);
+  onExitRef.current = onExitDisguise;
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onExitRef.current();
+    };
+    window.addEventListener("keydown", onKeyDown);
     return () => {
+      window.removeEventListener("keydown", onKeyDown);
       if (armTimerRef.current) clearTimeout(armTimerRef.current);
       if (exitHoldRef.current) clearTimeout(exitHoldRef.current);
     };
@@ -66,15 +81,24 @@ export default function DisguiseCoverScreen({
 
   return (
     <div className="safe-top safe-bottom fixed inset-0 z-50 flex flex-col bg-[#0b0d10] text-zinc-200 select-none">
-      {/* Header: long-press 2 seconds exits covertly (no visible exit button) */}
+      {/* Header: Android Settings-style back button + 2s header long-press exit */}
       <header
         onPointerDown={startHeaderHold}
         onPointerUp={cancelHeaderHold}
         onPointerCancel={cancelHeaderHold}
         onPointerLeave={cancelHeaderHold}
-        className="flex items-center justify-between border-b border-zinc-800/80 px-5 py-4"
+        className="flex items-center justify-between border-b border-zinc-800/80 px-4 py-4"
       >
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onExitDisguise}
+            onPointerDown={(e) => e.stopPropagation()}
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-zinc-300 transition hover:bg-zinc-800/80 active:scale-95"
+            aria-label="Back"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </button>
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-800/90 text-sky-400">
             <Activity className="h-4 w-4" />
           </div>
