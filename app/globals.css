@@ -1,0 +1,116 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background-color: #0a0a0f;
+  color: #f4f4f5;
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.safe-top {
+  padding-top: max(env(safe-area-inset-top), 0.75rem);
+}
+
+.safe-bottom {
+  padding-bottom: max(env(safe-area-inset-bottom), 1rem);
+}
+
+@keyframes ring-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+.animate-ring-pulse {
+  animation: ring-pulse 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+}
+
+.animate-ring-pulse-delayed {
+  animation: ring-pulse 2s cubic-bezier(0.215, 0.61, 0.355, 1) 0.7s infinite;
+}
+
+@keyframes radar-ping {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+.saath-pin-pulse {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.saath-pin-pulse::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: rgba(34, 197, 94, 0.45);
+  animation: radar-ping 1.8s ease-out infinite;
+}
+
+.saath-pin-core {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #22c55e;
+  border: 2.5px solid #f4f4f5;
+  box-shadow: 0 0 12px rgba(34, 197, 94, 0.85);
+}
+
+.saath-pin-safe::before {
+  background: rgba(56, 189, 248, 0.35);
+}
+
+.saath-pin-safe .saath-pin-core {
+  background: #38bdf8;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.75);
+}
+
+.saath-pin-alert::before {
+  background: rgba(245, 158, 11, 0.48);
+}
+
+.saath-pin-alert .saath-pin-core {
+  background: #f59e0b;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.9);
+}
+
+.leaflet-container {
+  background: #0d1117;
+  font-family: inherit;
+}
+
+.leaflet-control-attribution {
+  background: rgba(10, 10, 15, 0.75) !important;
+  color: #a1a1aa !important;
+  font-size: 10px !important;
+}
+
+.leaflet-control-attribution a {
+  color: #6ee7b7 !important;
+}
