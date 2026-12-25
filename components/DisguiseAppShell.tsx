@@ -116,7 +116,7 @@ export default function DisguiseAppShell({
     setFailPhase("SPLASH");
     const t = setTimeout(() => {
       setFailPhase("FAILED_ONCE");
-    }, 550);
+    }, 220);
     return () => clearTimeout(t);
   }, [loaded, failToOpenEnabled]);
 
@@ -143,7 +143,7 @@ export default function DisguiseAppShell({
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
         setFailPhase("FAILED_TWICE");
-      }, 650);
+      }, 320);
     } else if (failPhase === "FAILED_TWICE") {
       triggerDecoyCall();
     }

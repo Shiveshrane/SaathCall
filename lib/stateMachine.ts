@@ -145,7 +145,8 @@ export function useCovertSosController(
       }
 
       if (!alreadyLive) {
-        await postStream({
+        // Fire without blocking geolocation start so GPS locks immediately
+        void postStream({
           circleCode: cfg.circleCode,
           action: "START_SOS",
           triggerReason,
