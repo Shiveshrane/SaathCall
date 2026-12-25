@@ -113,16 +113,34 @@ export function useCovertSosController(
   const postStream = useCallback(
     async (payload: Record<string, unknown>) => {
       try {
-        await fetch("/api/sos/stream", {
+        const res = await fetch("/api/sos/stream", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
+        if (!res.ok) return;
+        const data = (await res.json().catch(() => null)) as {
+          remoteSafeEnded?: boolean;
+          session?: { status?: string } | null;
+        } | null;
+
+        // Auto-stop phone GPS if a family member confirmed Rider Safe remotely
+        if (
+          payload.action === "LOCATION_UPDATE" &&
+          (data?.remoteSafeEnded || data?.session?.status === "SAFE_ENDED")
+        ) {
+          stopAllStreams();
+          sosStartedRef.current = false;
+          whatsappFiredRef.current = false;
+          setIsCovertSosLive(false);
+          setTrackingMode("idle");
+          setGpsStatus("Confirmed safe by family — GPS stopped.");
+        }
       } catch {
         // Keep covert tracking resilient to transient drops
       }
     },
-    [],
+    [stopAllStreams],
   );
 
   /**

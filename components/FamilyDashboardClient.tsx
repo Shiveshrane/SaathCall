@@ -150,7 +150,10 @@ export default function FamilyDashboardClient({
         body: JSON.stringify({
           circleCode,
           action: "SAFE_END",
-          event: { detail: "I am safe — SOS cancelled (Demo control)." },
+          event: {
+            detail:
+              "Confirmed safe by family member — live GPS stopped automatically.",
+          },
         }),
       });
       if (res.ok) {

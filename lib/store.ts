@@ -1,6 +1,7 @@
 import type { SosSessionState, StorageBackend } from "@/lib/types";
 
-const SESSION_TTL_SECONDS = 60 * 60 * 24; // 24 hours (ephemeral live tracking relay only)
+const SESSION_TTL_SECONDS = 60 * 60 * 24; // 24 hours while active
+const SAFE_ENDED_TTL_SECONDS = 60 * 10; // Auto-delete 10 min after Safe-End
 
 interface MemoryStoreEntry {
   value: string;
@@ -129,6 +130,19 @@ async function setRaw(
   return "local-memory";
 }
 
+async function deleteRaw(key: string): Promise<StorageBackend> {
+  if (isRedisConfigured()) {
+    try {
+      await redisCommand(["DEL", key]);
+      return "upstash-redis";
+    } catch (err) {
+      console.warn("[store] Falling back to local memory on DEL:", err);
+    }
+  }
+  getMemoryStore().delete(key);
+  return "local-memory";
+}
+
 function sosKey(code: string): string {
   return `saathcall:sos:${normalizeCircleCode(code)}`;
 }
@@ -158,10 +172,21 @@ export async function saveSosSession(
     circleCode: normalizeCircleCode(session.circleCode),
     updatedAt: new Date().toISOString(),
   };
+  const ttl =
+    normalized.status === "SAFE_ENDED"
+      ? SAFE_ENDED_TTL_SECONDS
+      : SESSION_TTL_SECONDS;
   const storage = await setRaw(
     sosKey(normalized.circleCode),
     JSON.stringify(normalized),
-    SESSION_TTL_SECONDS,
+    ttl,
   );
   return { session: normalized, storage };
+}
+
+export async function deleteSosSession(
+  code: string,
+): Promise<{ storage: StorageBackend }> {
+  const storage = await deleteRaw(sosKey(code));
+  return { storage };
 }

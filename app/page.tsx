@@ -203,6 +203,10 @@ export default function RiderHomePage() {
         mockMode={config.mockMode}
         catchphrases={config.catchphrases}
         language={config.preferredLanguage}
+        safeEndPin={config.safeEndPin}
+        onPinSafeEnd={() => {
+          void confirmSafeEndWithPin();
+        }}
         onSimulateCatchphrase={(reason) => {
           void activateLiveGpsSos(
             reason ?? "Catchphrase triggered during decoy call",
@@ -260,42 +264,42 @@ export default function RiderHomePage() {
           </a>
         </header>
 
-        {/* Discreet Background Tracking Indicator (requires 4-digit PIN to stop) */}
+        {/* Clear Background Tracking Banner (only visible when live tracking is active) */}
         {sosState.isCovertSosLive && (
-          <div className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-950/90 px-3.5 py-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2 text-xs text-zinc-300">
-                <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500/80" />
-                <span className="truncate">
+          <div className="space-y-2.5 rounded-2xl border border-emerald-500/35 bg-emerald-950/25 p-3.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
+                  <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+                  <span>Live Location Active</span>
+                </div>
+                <p className="mt-0.5 truncate text-[11px] text-zinc-400">
                   {sosState.trackingMode === "live-gps"
-                    ? sosState.gpsStatus || "Live GPS active"
+                    ? sosState.gpsStatus || "Streaming real GPS every 4s"
                     : `Demo cab active (${sosState.simStep}/${SIMULATED_CAB_ROUTE.length})`}
-                </span>
+                </p>
               </div>
+            </div>
+
+            <div className="flex gap-2">
               <button
                 type="button"
                 onClick={() => setPinModalOpen(true)}
-                className="shrink-0 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800"
+                className="flex-1 rounded-xl bg-emerald-600 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500"
               >
-                Stop (PIN)
+                I&apos;m Safe — Stop Tracking (PIN)
               </button>
-            </div>
-
-            {primaryWaLink && sosState.whatsappStatus === "preview" && (
-              <div className="flex items-center justify-between gap-2 border-t border-zinc-800/80 pt-2">
-                <span className="text-[10px] text-zinc-500">
-                  WhatsApp preview ready (Twilio optional)
-                </span>
+              {primaryWaLink && sosState.whatsappStatus === "preview" && (
                 <a
                   href={primaryWaLink.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[11px] font-medium text-emerald-400 hover:text-emerald-300"
+                  className="inline-flex items-center rounded-xl border border-emerald-500/30 bg-zinc-900 px-3 py-2 text-[11px] font-medium text-emerald-300 hover:bg-zinc-800"
                 >
-                  Send to {primaryWaLink.relation} ↗
+                  WhatsApp ↗
                 </a>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         )}
 

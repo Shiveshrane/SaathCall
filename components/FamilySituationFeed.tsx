@@ -83,6 +83,7 @@ export default function FamilySituationFeed({
   onReset,
 }: FamilySituationFeedProps) {
   const [drawerOpen, setDrawerOpen] = useState(true);
+  const [confirmSafeStep, setConfirmSafeStep] = useState(false);
 
   const status = session?.status ?? "IDLE";
   const loc = session?.currentLocation ?? null;
@@ -146,6 +147,48 @@ export default function FamilySituationFeed({
             </p>
           )}
         </div>
+
+        {/* Family-side Remote Safe Confirmation — automatically stops rider's phone GPS */}
+        {status === "COVERT_SOS_LIVE" && (
+          <div className="mt-4 border-t border-zinc-800/80 pt-3">
+            {!confirmSafeStep ? (
+              <button
+                type="button"
+                onClick={() => setConfirmSafeStep(true)}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-sky-500/35 bg-sky-500/15 py-2.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25"
+              >
+                <ShieldCheck className="h-4 w-4" />
+                Confirm Rider Safe — Stop Live Tracking
+              </button>
+            ) : (
+              <div className="space-y-2 rounded-xl border border-sky-500/30 bg-sky-950/30 p-3">
+                <p className="text-[11px] text-sky-200">
+                  Have you verified {riderName} is safe? This will automatically stop
+                  live GPS on their phone and auto-delete trip data in 10 min.
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmSafeStep(false);
+                      onMarkSafeEnd();
+                    }}
+                    className="flex-1 rounded-lg bg-sky-600 py-2 text-xs font-semibold text-white hover:bg-sky-500"
+                  >
+                    Yes, Confirm Safe
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmSafeStep(false)}
+                    className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-zinc-300 hover:bg-zinc-800"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Live Telemetry Grid */}

@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildMockWhatsAppPreview } from "@/lib/mockData";
-import { getSosSession, normalizeCircleCode, saveSosSession } from "@/lib/store";
+import {
+  deleteSosSession,
+  getSosSession,
+  normalizeCircleCode,
+  saveSosSession,
+} from "@/lib/store";
 import type {
   AnomalyType,
   PersonaId,
@@ -156,8 +161,22 @@ export async function POST(request: NextRequest) {
   }
 
   if (action === "RESET") {
-    session = makeEmptySession(code, body.riderSnapshot);
-  } else if (action === "START_SOS") {
+    const { storage } = await deleteSosSession(code);
+    return NextResponse.json(
+      { session: null, storage },
+      { status: 200, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  // If family already confirmed the rider safe, tell the rider's phone to stop GPS immediately
+  if (action === "LOCATION_UPDATE" && existing?.status === "SAFE_ENDED") {
+    return NextResponse.json(
+      { session: existing, storage: (await getSosSession(code)).storage, remoteSafeEnded: true },
+      { status: 200, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  if (action === "START_SOS") {
     const wasAlreadyLive = session.status === "COVERT_SOS_LIVE";
     if (!wasAlreadyLive) {
       session.sessionId = `ses-${Date.now()}`;

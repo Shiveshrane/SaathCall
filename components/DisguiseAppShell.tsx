@@ -197,6 +197,10 @@ export default function DisguiseAppShell({
         mockMode={config.mockMode}
         catchphrases={config.catchphrases}
         language={config.preferredLanguage}
+        safeEndPin={config.safeEndPin}
+        onPinSafeEnd={() => {
+          void confirmSafeEndWithPin();
+        }}
         onSimulateCatchphrase={(reason) => {
           void activateLiveGpsSos(
             reason ?? `Covert trigger via ${meta.appName} shortcut`,
@@ -320,6 +324,15 @@ export default function DisguiseAppShell({
                   Back
                 </Link>
               </div>
+              {sosState.isCovertSosLive && (
+                <button
+                  type="button"
+                  onClick={() => setPinModalOpen(true)}
+                  className="w-full rounded-xl border border-emerald-500/35 bg-emerald-500/15 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25"
+                >
+                  I&apos;m Safe — Stop Live Tracking (PIN)
+                </button>
+              )}
             </div>
           ) : (
             <div className="w-full max-w-xs rounded-[28px] border border-zinc-800 bg-[#1e2128] p-6 shadow-2xl">

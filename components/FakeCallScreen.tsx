@@ -22,6 +22,8 @@ interface FakeCallScreenProps {
   mockMode: boolean;
   catchphrases?: string[];
   language?: SupportedLanguage;
+  safeEndPin?: string;
+  onPinSafeEnd?: () => void;
   onSimulateCatchphrase: (reason?: string) => void;
   onEndCall: () => void;
 }
@@ -40,6 +42,8 @@ export default function FakeCallScreen({
   mockMode,
   catchphrases = [],
   language = "hi-IN",
+  safeEndPin,
+  onPinSafeEnd,
   onSimulateCatchphrase,
   onEndCall,
 }: FakeCallScreenProps) {
@@ -155,7 +159,22 @@ export default function FakeCallScreen({
               <button
                 key={key}
                 type="button"
-                onClick={() => setDigits((d) => (d + key).slice(-12))}
+                onClick={() => {
+                  const next = (digits + key).slice(-12);
+                  // Secretly dialing <4-digit-PIN># stops live tracking quietly
+                  if (
+                    isCovertSosLive &&
+                    safeEndPin &&
+                    onPinSafeEnd &&
+                    next.endsWith(`${safeEndPin}#`)
+                  ) {
+                    setDigits("");
+                    setShowKeypad(false);
+                    onPinSafeEnd();
+                    return;
+                  }
+                  setDigits(next);
+                }}
                 className="flex h-14 items-center justify-center rounded-full bg-zinc-900/90 text-xl font-medium text-zinc-100 transition active:scale-95 active:bg-zinc-800"
               >
                 {key}
