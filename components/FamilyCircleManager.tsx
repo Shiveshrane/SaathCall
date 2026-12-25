@@ -11,6 +11,7 @@ import {
   Plus,
   RefreshCw,
   Save,
+  Send,
   Shield,
   Trash2,
   Users,
@@ -46,6 +47,8 @@ export default function FamilyCircleManager({
   const [showPin, setShowPin] = useState(false);
   const [copied, setCopied] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [testingWa, setTestingWa] = useState(false);
+  const [waTestResult, setWaTestResult] = useState<string | null>(null);
 
   const sharePath = `/family/${config.circleCode}`;
 
@@ -106,6 +109,44 @@ export default function FamilyCircleManager({
       "catchphrases",
       config.catchphrases.filter((_, i) => i !== index),
     );
+  };
+
+  const handleTestWhatsApp = async () => {
+    setTestingWa(true);
+    setWaTestResult(null);
+    try {
+      const res = await fetch("/api/notify/whatsapp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          circleCode: config.circleCode,
+          riderName: config.riderName,
+          contacts: config.contacts,
+          appUrl: typeof window !== "undefined" ? window.location.origin : undefined,
+          isTest: true,
+        }),
+      });
+      const data = (await res.json()) as {
+        mode?: "twilio" | "preview";
+        dispatchedCount?: number;
+        errors?: string[];
+      };
+      if (data.mode === "twilio" && (data.dispatchedCount ?? 0) > 0) {
+        setWaTestResult(
+          `Test WhatsApp sent to ${data.dispatchedCount} contact(s)!`,
+        );
+      } else if (data.errors && data.errors.length > 0) {
+        setWaTestResult(`Twilio note: ${data.errors[0]}`);
+      } else {
+        setWaTestResult(
+          "Preview mode — add TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN & TWILIO_WHATSAPP_FROM in Vercel to send real WhatsApp.",
+        );
+      }
+    } catch {
+      setWaTestResult("Could not reach WhatsApp route.");
+    } finally {
+      setTestingWa(false);
+    }
   };
 
   const handleCopy = async () => {
@@ -312,15 +353,32 @@ export default function FamilyCircleManager({
               Trusted Family Members ({config.contacts.length})
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={addContact}
-            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-600/30"
-          >
-            <Plus className="h-3 w-3" />
-            Add
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleTestWhatsApp}
+              disabled={testingWa || config.contacts.length === 0}
+              className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
+            >
+              <Send className="h-3 w-3 text-emerald-400" />
+              {testingWa ? "Sending..." : "Test WhatsApp"}
+            </button>
+            <button
+              type="button"
+              onClick={addContact}
+              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-600/30"
+            >
+              <Plus className="h-3 w-3" />
+              Add
+            </button>
+          </div>
         </div>
+
+        {waTestResult && (
+          <p className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-200">
+            {waTestResult}
+          </p>
+        )}
 
         <div className="space-y-2.5">
           {config.contacts.map((contact) => (

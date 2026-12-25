@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSosSession, normalizeCircleCode, saveSosSession } from "@/lib/store";
+import {
+  getSosSession,
+  hashWhatsAppAddress,
+  normalizeCircleCode,
+  saveSosSession,
+  saveWhatsAppReplyTarget,
+} from "@/lib/store";
 import type { FamilyContact, TelemetryPoint } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +17,7 @@ interface WhatsAppNotifyBody {
   location?: TelemetryPoint | null;
   contacts?: FamilyContact[];
   appUrl?: string;
+  isTest?: boolean;
 }
 
 function getAppUrl(request: NextRequest, bodyUrl?: string): string {
@@ -26,7 +33,7 @@ function getAppUrl(request: NextRequest, bodyUrl?: string): string {
   return "http://localhost:3000";
 }
 
-function formatWhatsAppRecipient(raw: string): string | null {
+function normalizeWhatsAppAddress(raw: string): string | null {
   const digits = raw.replace(/[^\d+]/g, "");
   const normalized = digits.startsWith("+") ? digits : digits ? `+${digits}` : "";
   if (normalized.length < 10) return null;
@@ -39,8 +46,19 @@ function buildAlertText(params: {
   triggerReason: string;
   location: TelemetryPoint | null;
   appUrl: string;
+  isTest?: boolean;
 }): string {
   const trackUrl = `${params.appUrl}/family/${params.circleCode}`;
+  if (params.isTest) {
+    return [
+      `SaathCall Test Alert — Connected!`,
+      `This phone is now linked to receive covert safety alerts for ${params.riderName}.`,
+      ``,
+      `Live Map Link: ${trackUrl}`,
+      `Reply SAFE here anytime during an active alert to stop live GPS tracking.`,
+    ].join("\n");
+  }
+
   const mapsLine = params.location
     ? `https://www.google.com/maps?q=${params.location.lat.toFixed(5)},${params.location.lng.toFixed(5)}`
     : "Acquiring live GPS pin...";
@@ -59,14 +77,14 @@ function buildAlertText(params: {
     ``,
     `Open Live Map: ${trackUrl}`,
     `Google Maps Pin: ${mapsLine}`,
+    `Reply SAFE here once ${params.riderName} is safe to stop live tracking.`,
   ].join("\n");
 }
 
 /**
- * Fires automated WhatsApp SOS alert via Twilio Sandbox (when configured),
+ * Fires automated WhatsApp SOS alert via Twilio WhatsApp Sandbox (when configured),
  * or returns rich formatted preview + 1-tap wa.me links when unconfigured.
- * Privacy rule: contact phone numbers are used ONLY in-flight for dispatch
- * and are NEVER stored in Redis or any server database.
+ * Privacy rule: raw contact phone numbers are NEVER stored in Redis.
  */
 export async function POST(request: NextRequest) {
   let body: WhatsAppNotifyBody;
@@ -86,6 +104,7 @@ export async function POST(request: NextRequest) {
   const triggerReason = body.triggerReason?.trim() || "Covert SOS activated";
   const location = body.location ?? null;
   const appUrl = getAppUrl(request, body.appUrl);
+  const isTest = Boolean(body.isTest);
 
   const previewText = buildAlertText({
     riderName,
@@ -93,6 +112,7 @@ export async function POST(request: NextRequest) {
     triggerReason,
     location,
     appUrl,
+    isTest,
   });
 
   const contacts = Array.isArray(body.contacts) ? body.contacts : [];
@@ -111,10 +131,11 @@ export async function POST(request: NextRequest) {
   const accountSid = process.env.TWILIO_ACCOUNT_SID?.trim();
   const authToken = process.env.TWILIO_AUTH_TOKEN?.trim();
   const fromWhatsApp =
-    process.env.TWILIO_WHATSAPP_FROM?.trim() || "whatsapp:+14155238886";
+    process.env.TWILIO_WHATSAPP_FROM?.trim() || "whatsapp:+17372508034";
 
   let mode: "twilio" | "preview" = "preview";
   let dispatchedCount = 0;
+  const errors: string[] = [];
 
   if (accountSid && authToken && contacts.length > 0) {
     mode = "twilio";
@@ -127,7 +148,7 @@ export async function POST(request: NextRequest) {
 
     await Promise.all(
       contacts.map(async (contact) => {
-        const to = formatWhatsAppRecipient(contact.whatsappNumber || "");
+        const to = normalizeWhatsAppAddress(contact.whatsappNumber || "");
         if (!to) return;
         try {
           const form = new URLSearchParams({
@@ -143,47 +164,68 @@ export async function POST(request: NextRequest) {
             },
             body: form.toString(),
           });
-          if (res.ok) dispatchedCount += 1;
+          if (res.ok) {
+            dispatchedCount += 1;
+            // Save one-way hash -> circleCode so recipient can reply "SAFE"
+            await saveWhatsAppReplyTarget(hashWhatsAppAddress(to), circleCode);
+          } else {
+            const errJson = (await res.json().catch(() => ({}))) as {
+              message?: string;
+              code?: number;
+            };
+            errors.push(
+              `${contact.relation || contact.name || "Contact"}: ${
+                errJson.message || `HTTP ${res.status}`
+              }`,
+            );
+          }
         } catch (err) {
-          console.warn("[whatsapp] Twilio dispatch error:", err);
+          errors.push(
+            `${contact.relation || "Contact"}: ${
+              err instanceof Error ? err.message : "Network error"
+            }`,
+          );
         }
       }),
     );
   }
 
-  // Update the ephemeral session preview + timeline (WITHOUT saving any phone numbers)
-  const { session } = await getSosSession(circleCode);
-  if (session) {
-    const now = new Date().toISOString();
-    const updated = {
-      ...session,
-      whatsappDispatched: mode === "twilio" && dispatchedCount > 0,
-      whatsappPreviewText: previewText,
-      timeline: [
-        {
-          id: `evt-wa-${Date.now()}`,
-          type: "WHATSAPP_ALERT" as const,
-          title:
-            mode === "twilio" && dispatchedCount > 0
-              ? `WhatsApp SOS Sent (${dispatchedCount} contact${dispatchedCount > 1 ? "s" : ""})`
-              : "WhatsApp SOS Alert Ready (Preview Mode)",
-          detail:
-            mode === "twilio" && dispatchedCount > 0
-              ? "Automated alert with live tracking link delivered."
-              : "Twilio keys unset — live alert preview generated on dashboard.",
-          timestamp: now,
-        },
-        ...session.timeline,
-      ].slice(0, 100),
-      updatedAt: now,
-    };
-    await saveSosSession(updated);
+  // Update the ephemeral session preview + timeline (WITHOUT saving phone numbers)
+  if (!isTest) {
+    const { session } = await getSosSession(circleCode);
+    if (session) {
+      const now = new Date().toISOString();
+      const updated = {
+        ...session,
+        whatsappDispatched: mode === "twilio" && dispatchedCount > 0,
+        whatsappPreviewText: previewText,
+        timeline: [
+          {
+            id: `evt-wa-${Date.now()}`,
+            type: "WHATSAPP_ALERT" as const,
+            title:
+              mode === "twilio" && dispatchedCount > 0
+                ? `WhatsApp SOS Sent (${dispatchedCount} contact${dispatchedCount > 1 ? "s" : ""})`
+                : "WhatsApp SOS Alert Ready (Preview Mode)",
+            detail:
+              mode === "twilio" && dispatchedCount > 0
+                ? "Automated alert with live tracking link delivered."
+                : errors[0] || "Twilio keys unset — live alert preview generated on dashboard.",
+            timestamp: now,
+          },
+          ...session.timeline,
+        ].slice(0, 100),
+        updatedAt: now,
+      };
+      await saveSosSession(updated);
+    }
   }
 
   return NextResponse.json(
     {
       mode,
       dispatchedCount,
+      errors,
       previewText,
       waMeLinks,
     },

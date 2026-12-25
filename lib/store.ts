@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import type { SosSessionState, StorageBackend } from "@/lib/types";
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24; // 24 hours while active
@@ -189,4 +190,35 @@ export async function deleteSosSession(
 ): Promise<{ storage: StorageBackend }> {
   const storage = await deleteRaw(sosKey(code));
   return { storage };
+}
+
+function waHashKey(phoneHash: string): string {
+  return `saathcall:wahash:${phoneHash}`;
+}
+
+export function hashWhatsAppAddress(address: string): string {
+  const clean = address.trim().toLowerCase().replace(/\s+/g, "");
+  return crypto.createHash("sha256").update(clean).digest("hex").slice(0, 32);
+}
+
+/**
+ * Maps a one-way SHA-256 hash of a notified WhatsApp number to the active circleCode
+ * so a family member can reply "SAFE" without typing a code — zero raw phone numbers stored.
+ */
+export async function saveWhatsAppReplyTarget(
+  phoneHash: string,
+  circleCode: string,
+): Promise<void> {
+  await setRaw(waHashKey(phoneHash), normalizeCircleCode(circleCode), SESSION_TTL_SECONDS);
+}
+
+export async function getWhatsAppReplyTarget(
+  phoneHash: string,
+): Promise<string | null> {
+  const { value } = await getRaw(waHashKey(phoneHash));
+  return value ? normalizeCircleCode(value) : null;
+}
+
+export async function deleteWhatsAppReplyTarget(phoneHash: string): Promise<void> {
+  await deleteRaw(waHashKey(phoneHash));
 }
