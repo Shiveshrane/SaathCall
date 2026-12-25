@@ -29,6 +29,7 @@ interface VoiceCallEngineProps {
   /** Incrementing this counter forces a simulated Prism catchphrase turn in Mock Mode */
   simulatePrismSeq: number;
   onSpeakingChange: (speaking: boolean) => void;
+  onStatusChange?: (status: string) => void;
   onTurnAnalyzed: (payload: {
     transcript: string;
     reply: string;
@@ -166,6 +167,7 @@ export default function VoiceCallEngine({
   manualSendSeq,
   simulatePrismSeq,
   onSpeakingChange,
+  onStatusChange,
   onTurnAnalyzed,
 }: VoiceCallEngineProps) {
   const isBusyRef = useRef(false);
@@ -199,6 +201,7 @@ export default function VoiceCallEngine({
     isHeld,
     covertSosEscalated,
     onSpeakingChange,
+    onStatusChange,
     onTurnAnalyzed,
   });
   propsRef.current = {
@@ -212,6 +215,7 @@ export default function VoiceCallEngine({
     isHeld,
     covertSosEscalated,
     onSpeakingChange,
+    onStatusChange,
     onTurnAnalyzed,
   };
 
@@ -492,6 +496,7 @@ export default function VoiceCallEngine({
         } = propsRef.current;
 
         // Convert to clean 16kHz mono WAV (or clean MIME without ;codecs=opus) for Saaras v4
+        propsRef.current.onStatusChange?.(`stt: uploading (${Math.round(rawBlob.size / 1024)}KB)`);
         const { blob: uploadBlob, filename } = await convertBlobToCleanUpload(
           rawBlob,
           audioCtxRef.current,
@@ -507,17 +512,19 @@ export default function VoiceCallEngine({
           body: form,
         });
         if (!sttRes.ok) {
-          console.warn(
-            "[VoiceCallEngine] STT failed:",
-            sttRes.status,
-            await sttRes.text().catch(() => ""),
-          );
+          const errText = await sttRes.text().catch(() => "");
+          console.warn("[VoiceCallEngine] STT failed:", sttRes.status, errText);
+          propsRef.current.onStatusChange?.(`stt err ${sttRes.status}: ${errText.slice(0, 40)}`);
           return;
         }
 
         const sttData = (await sttRes.json()) as { transcript?: string };
         const transcript = (sttData.transcript || "").trim();
-        if (!transcript || transcript.length < 2) return;
+        if (!transcript || transcript.length < 2) {
+          propsRef.current.onStatusChange?.("stt: silence/empty");
+          return;
+        }
+        propsRef.current.onStatusChange?.(`prism+chat: "${transcript.slice(0, 26)}"`);
 
         // 2. Parallel Sarvam Prism + Sarvam 105B Conversations
         const [prismRes, chatRes] = await Promise.all([
@@ -596,9 +603,15 @@ export default function VoiceCallEngine({
         reportTurn({ transcript, reply, prism, triggered, matchedReason });
 
         // 3. Speak decoy response via Sarvam Bulbul v4 Flash on the persistent audio player
+        propsRef.current.onStatusChange?.(
+          `tts: speaking (turn ${turnCountRef.current}/${MAX_LIVE_TURNS})`,
+        );
         await speakLine(reply);
       } catch (err) {
         console.warn("[VoiceCallEngine] Turn error:", err);
+        propsRef.current.onStatusChange?.(
+          `err: ${err instanceof Error ? err.message.slice(0, 40) : "turn failed"}`,
+        );
       } finally {
         isBusyRef.current = false;
       }
@@ -715,9 +728,17 @@ export default function VoiceCallEngine({
           const source = audioCtx.createMediaStreamSource(stream);
           const analyser = audioCtx.createAnalyser();
           analyser.fftSize = 1024;
+          // CRITICAL for Android Chrome: connect AnalyserNode to a 0-gain sink -> destination
+          // so Chromium's audio render thread actually pulls microphone frames!
+          const silentGain = audioCtx.createGain();
+          silentGain.gain.value = 0;
           source.connect(analyser);
+          analyser.connect(silentGain);
+          silentGain.connect(audioCtx.destination);
+          propsRef.current.onStatusChange?.(`mic: live (${audioCtx.state})`);
 
           const buf = new Float32Array(analyser.fftSize);
+          let tickCount = 0;
           vadInterval = setInterval(() => {
             if (cancelled) return;
             if (audioCtx && audioCtx.state === "suspended") {
@@ -745,6 +766,13 @@ export default function VoiceCallEngine({
             const rms = Math.sqrt(sumSq / buf.length);
             const now = Date.now();
 
+            tickCount += 1;
+            if (tickCount % 7 === 0) {
+              propsRef.current.onStatusChange?.(
+                `listening • rms:${rms.toFixed(3)} • ${hasSpeechRef.current ? "voice" : "quiet"}`,
+              );
+            }
+
             if (rms >= RMS_SPEECH_THRESHOLD) {
               if (!hasSpeechRef.current) {
                 clipStartedAtRef.current = now;
@@ -771,6 +799,9 @@ export default function VoiceCallEngine({
         startRecordingCycle();
       } catch (err) {
         console.warn("[VoiceCallEngine] Mic permission/init error:", err);
+        propsRef.current.onStatusChange?.(
+          `mic err: ${err instanceof Error ? err.message.slice(0, 35) : "denied"}`,
+        );
       }
     };
 

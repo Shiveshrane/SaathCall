@@ -64,6 +64,7 @@ export default function FakeCallScreen({
   const [showKeypad, setShowKeypad] = useState(false);
   const [digits, setDigits] = useState("");
   const [isCallerSpeaking, setIsCallerSpeaking] = useState(false);
+  const [voiceDiag, setVoiceDiag] = useState<string>("");
   const [manualSendSeq, setManualSendSeq] = useState(0);
   const [simulatePrismSeq, setSimulatePrismSeq] = useState(0);
 
@@ -109,6 +110,7 @@ export default function FakeCallScreen({
         manualSendSeq={manualSendSeq}
         simulatePrismSeq={simulatePrismSeq}
         onSpeakingChange={setIsCallerSpeaking}
+        onStatusChange={setVoiceDiag}
         onTurnAnalyzed={(payload) => {
           onVoiceTurnAnalyzed?.(payload);
         }}
@@ -209,7 +211,7 @@ export default function FakeCallScreen({
               </button>
             ))}
           </div>
-          {mockMode && (
+          {mockMode ? (
             <button
               type="button"
               onClick={() => {
@@ -220,6 +222,10 @@ export default function FakeCallScreen({
             >
               dtmf_test: tone_check
             </button>
+          ) : (
+            <p className="truncate text-center font-mono text-[10px] text-zinc-600">
+              {voiceDiag || "voice: initializing..."}
+            </p>
           )}
         </div>
       ) : (
