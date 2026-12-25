@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Save,
   Send,
+  Share2,
   Shield,
   Trash2,
   Users,
@@ -49,6 +50,33 @@ export default function FamilyCircleManager({
   const [formError, setFormError] = useState<string | null>(null);
   const [testingWa, setTestingWa] = useState(false);
   const [waTestResult, setWaTestResult] = useState<string | null>(null);
+  const [inviteCopied, setInviteCopied] = useState(false);
+
+  const botUsername =
+    (process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || "saathcall_alert_bot").replace(
+      /^@/,
+      "",
+    );
+  const botUrl = `https://t.me/${botUsername}?start=connect`;
+
+  const handleShareBotInvite = async () => {
+    const inviteText = `Hi! To receive my live safety alerts from SaathCall, please install/open Telegram, tap ${botUrl}, press Start, and send me the numeric Chat ID it replies with.`;
+    try {
+      if (typeof navigator !== "undefined" && navigator.share) {
+        await navigator.share({
+          title: "Join my SaathCall Safety Circle",
+          text: inviteText,
+          url: botUrl,
+        });
+        return;
+      }
+      await navigator.clipboard.writeText(inviteText);
+      setInviteCopied(true);
+      setTimeout(() => setInviteCopied(false), 2000);
+    } catch {
+      // user cancelled share sheet
+    }
+  };
 
   const sharePath = `/family/${config.circleCode}`;
 
@@ -380,6 +408,48 @@ export default function FamilyCircleManager({
             {waTestResult}
           </p>
         )}
+
+        {/* Clear Telegram Onboarding Guide for New Users */}
+        <div className="rounded-xl border border-sky-500/25 bg-sky-950/20 p-3">
+          <p className="text-[11px] font-semibold text-sky-300">
+            1-Time Telegram Setup (for Instant Alerts)
+          </p>
+          <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+            Each family member needs Telegram installed and has their own unique Chat ID:
+            ask them to open{" "}
+            <span className="font-mono text-zinc-200">@{botUsername}</span>, tap{" "}
+            <strong className="text-zinc-200">Start</strong>, and share the number it
+            replies with — then paste it below.
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            <a
+              href={botUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-lg border border-sky-500/35 bg-sky-500/15 px-2.5 py-1.5 text-[11px] font-medium text-sky-200 hover:bg-sky-500/25"
+            >
+              Open @{botUsername}
+              <ExternalLink className="h-3 w-3" />
+            </a>
+            <button
+              type="button"
+              onClick={handleShareBotInvite}
+              className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800"
+            >
+              {inviteCopied ? (
+                <>
+                  <Check className="h-3 w-3 text-emerald-400" />
+                  Invite Copied
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-3 w-3" />
+                  Send Invite to Family
+                </>
+              )}
+            </button>
+          </div>
+        </div>
 
         <div className="space-y-2.5">
           {config.contacts.map((contact) => (
