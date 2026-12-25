@@ -136,8 +136,8 @@ export function createDefaultCircleConfig(): RiderCircleConfig {
     riderPhone: "+91 98200 11223",
     catchphrases: [...DEFAULT_CATCHPHRASES],
     safeEndPin: "2580",
-    cabDetails: "MH 02 DN 4821 • White Dzire",
-    destination: "Bandra West, Mumbai",
+    cabDetails: "",
+    destination: "",
     preferredLanguage: "hi-IN",
     standbyAutoRing: false,
     mockMode: defaultMock,
@@ -420,16 +420,22 @@ export function buildMockWhatsAppPreview(
     ? `https://www.google.com/maps?q=${location.lat.toFixed(5)},${location.lng.toFixed(5)}`
     : "Acquiring GPS pin...";
   const trackUrl = `${cleanUrl}/family/${details.circleCode}`;
-  const addressLine = location?.address ? `\nArea: ${location.address}` : "";
-  const reasonLine = details.triggerReason ? `\nTrigger: ${details.triggerReason}` : "";
-
-  return [
-    `SaathCall Covert Safety Alert`,
-    `${details.riderName} may need help. Do NOT call loudly or mention SOS.`,
-    `Cab: ${details.cabDetails || "Not entered"}`,
-    `Heading to: ${details.destination || "Not entered"}${reasonLine}${addressLine}`,
-    ``,
-    `Live Tracking: ${trackUrl}`,
-    `Google Maps: ${mapsLine}`,
-  ].join("\n");
+  const lines = [
+    `SaathCall Alert — Open and check for ${details.riderName}`,
+    `Live location is active. Do NOT call loudly or mention SOS.`,
+  ];
+  if (details.cabDetails?.trim()) {
+    lines.push(`Cab: ${details.cabDetails.trim()}`);
+  }
+  if (details.destination?.trim()) {
+    lines.push(`Heading to: ${details.destination.trim()}`);
+  }
+  if (details.triggerReason) {
+    lines.push(`Trigger: ${details.triggerReason}`);
+  }
+  if (location?.address) {
+    lines.push(`Area: ${location.address}`);
+  }
+  lines.push(``, `Live Tracking: ${trackUrl}`, `Google Maps: ${mapsLine}`);
+  return lines.join("\n");
 }

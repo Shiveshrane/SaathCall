@@ -13,13 +13,16 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import type { PersonaConfig } from "@/lib/types";
+import { startCatchphraseListener } from "@/lib/speechListener";
+import type { PersonaConfig, SupportedLanguage } from "@/lib/types";
 
 interface FakeCallScreenProps {
   persona: PersonaConfig;
   isCovertSosLive: boolean;
   mockMode: boolean;
-  onSimulateCatchphrase: () => void;
+  catchphrases?: string[];
+  language?: SupportedLanguage;
+  onSimulateCatchphrase: (reason?: string) => void;
   onEndCall: () => void;
 }
 
@@ -35,6 +38,8 @@ export default function FakeCallScreen({
   persona,
   isCovertSosLive,
   mockMode,
+  catchphrases = [],
+  language = "hi-IN",
   onSimulateCatchphrase,
   onEndCall,
 }: FakeCallScreenProps) {
@@ -46,6 +51,12 @@ export default function FakeCallScreen({
   const [digits, setDigits] = useState("");
   const onEndCallRef = useRef(onEndCall);
   onEndCallRef.current = onEndCall;
+  const onTriggerRef = useRef(onSimulateCatchphrase);
+  onTriggerRef.current = onSimulateCatchphrase;
+  const catchphrasesRef = useRef(catchphrases);
+  catchphrasesRef.current = catchphrases;
+  const languageRef = useRef(language);
+  languageRef.current = language;
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -55,9 +66,23 @@ export default function FakeCallScreen({
       if (e.key === "Escape") onEndCallRef.current();
     };
     window.addEventListener("keydown", onKeyDown);
+
+    // 0-credit local SpeechRecognition listening for any configured catchphrase
+    const listener =
+      catchphrasesRef.current.length > 0
+        ? startCatchphraseListener({
+            language: languageRef.current,
+            catchphrases: catchphrasesRef.current,
+            onMatch: (phrase) => {
+              onTriggerRef.current(`Catchphrase detected: "${phrase}"`);
+            },
+          })
+        : null;
+
     return () => {
       clearInterval(timer);
       window.removeEventListener("keydown", onKeyDown);
+      listener?.stop();
     };
   }, []);
 

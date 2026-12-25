@@ -9,6 +9,7 @@ import {
   EyeOff,
   KeyRound,
   Plus,
+  RefreshCw,
   Save,
   Shield,
   Trash2,
@@ -53,6 +54,18 @@ export default function FamilyCircleManager({
     value: RiderCircleConfig[K],
   ) => {
     onChange({ ...config, [key]: value });
+  };
+
+  const regenerateCodeFromName = () => {
+    const slug =
+      config.riderName
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "")
+        .slice(0, 14) || "rider";
+    const digits = Math.floor(1000 + Math.random() * 9000);
+    updateField("circleCode", `${slug}-${digits}`);
   };
 
   const updateContact = (id: string, patch: Partial<FamilyContact>) => {
@@ -108,6 +121,10 @@ export default function FamilyCircleManager({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!config.riderName.trim()) {
+      setFormError("Please enter your name.");
+      return;
+    }
     if (!/^\d{4}$/.test(config.safeEndPin.trim())) {
       setFormError("Safe-End PIN must be exactly 4 digits.");
       return;
@@ -126,8 +143,8 @@ export default function FamilyCircleManager({
       riderPhone: config.riderPhone.trim(),
       catchphrases: filledCatchphrases,
       safeEndPin: config.safeEndPin.trim(),
-      cabDetails: config.cabDetails.trim(),
-      destination: config.destination.trim(),
+      cabDetails: "",
+      destination: "",
       circleCode:
         config.circleCode
           .trim()
@@ -139,13 +156,13 @@ export default function FamilyCircleManager({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {/* Section 1: Family Contacts (On-Device Database) */}
+      {/* Section 1: Your Profile & Safety PIN */}
       <div className="space-y-3 rounded-2xl border border-zinc-800/90 bg-zinc-950/85 p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Users className="h-4 w-4 text-emerald-400" />
+            <Shield className="h-4 w-4 text-emerald-400" />
             <h2 className="text-sm font-semibold text-zinc-100">
-              Trusted Family Members ({config.contacts.length})
+              Your Profile &amp; Safety PIN
             </h2>
           </div>
           <span
@@ -164,8 +181,146 @@ export default function FamilyCircleManager({
         </div>
 
         <p className="text-[11px] text-zinc-500">
-          Stored privately on this phone ({localDbBackend === "indexeddb" ? "IndexedDB" : "local"}). Phone numbers never leave your device to a cloud database.
+          Saved strictly on your phone ({localDbBackend === "indexeddb" ? "IndexedDB" : "local"}). Your name &amp; persona details are passed as context during decoy calls.
         </p>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="block">
+            <span className="text-[11px] font-medium text-zinc-400">Your Name</span>
+            <input
+              type="text"
+              value={config.riderName}
+              onChange={(e) => updateField("riderName", e.target.value)}
+              placeholder="Enter your name"
+              className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </label>
+          <label className="block">
+            <span className="text-[11px] font-medium text-zinc-400">
+              Your Phone Number
+            </span>
+            <input
+              type="tel"
+              value={config.riderPhone}
+              onChange={(e) => updateField("riderPhone", e.target.value)}
+              placeholder="+91 98200 11223"
+              className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </label>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="text-[11px] font-medium text-zinc-400">
+              4-Digit Safe-End PIN
+            </span>
+            <div className="relative mt-1">
+              <input
+                type={showPin ? "text" : "password"}
+                inputMode="numeric"
+                maxLength={4}
+                value={config.safeEndPin}
+                onChange={(e) =>
+                  updateField("safeEndPin", e.target.value.replace(/\D/g, "").slice(0, 4))
+                }
+                placeholder="2580"
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 py-2 pl-3 pr-9 text-sm tracking-[0.28em] text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPin((v) => !v)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200"
+                aria-label="Toggle PIN visibility"
+              >
+                {showPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </label>
+
+          <label className="block">
+            <span className="text-[11px] font-medium text-zinc-400">Language</span>
+            <select
+              value={config.preferredLanguage}
+              onChange={(e) =>
+                updateField("preferredLanguage", e.target.value as SupportedLanguage)
+              }
+              className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+            >
+              {LANGUAGE_OPTIONS.map((lang) => (
+                <option key={lang.code} value={lang.code}>
+                  {lang.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        {/* Private Family Map Code */}
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-zinc-400">
+              Private Family Map Code
+            </span>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={config.circleCode}
+                onChange={(e) => updateField("circleCode", e.target.value)}
+                className="w-32 rounded-lg border border-zinc-800 bg-black/50 px-2 py-0.5 text-right font-mono text-xs text-emerald-300 focus:border-emerald-500/60 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={regenerateCodeFromName}
+                className="flex h-6 w-6 items-center justify-center rounded-md border border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                title="Generate new map code from your name"
+              >
+                <RefreshCw className="h-3 w-3" />
+              </button>
+            </div>
+          </div>
+          <div className="mt-2 flex items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded-lg bg-black/50 px-2.5 py-1.5 text-xs text-zinc-300">
+              {sharePath}
+            </code>
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
+              title="Copy link"
+            >
+              {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+            </button>
+            <a
+              href={sharePath}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
+            >
+              Open
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
+        </div>
+      </div>
+
+      {/* Section 2: Trusted Family Members */}
+      <div className="space-y-3 rounded-2xl border border-zinc-800/90 bg-zinc-950/85 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Users className="h-4 w-4 text-emerald-400" />
+            <h2 className="text-sm font-semibold text-zinc-100">
+              Trusted Family Members ({config.contacts.length})
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={addContact}
+            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-600/30"
+          >
+            <Plus className="h-3 w-3" />
+            Add
+          </button>
+        </div>
 
         <div className="space-y-2.5">
           {config.contacts.map((contact) => (
@@ -224,18 +379,9 @@ export default function FamilyCircleManager({
             </div>
           ))}
         </div>
-
-        <button
-          type="button"
-          onClick={addContact}
-          className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-zinc-700 bg-zinc-900/40 py-2 text-xs font-medium text-zinc-300 transition hover:border-emerald-500/50 hover:text-emerald-300"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          Add Family Member
-        </button>
       </div>
 
-      {/* Section 2: Secret Catchphrases (Min 2, Add More) */}
+      {/* Section 3: Secret Catchphrases (Min 2, Add Unlimited) */}
       <div className="space-y-3 rounded-2xl border border-zinc-800/90 bg-zinc-950/85 p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -245,7 +391,7 @@ export default function FamilyCircleManager({
                 Secret Catchphrases ({config.catchphrases.length})
               </h2>
               <p className="text-[11px] text-zinc-500">
-                Minimum 2 innocent-sounding phrases — say any one to trigger covert SOS.
+                Minimum 2 phrases — say any one during a call or standby to trigger SOS.
               </p>
             </div>
           </div>
@@ -303,145 +449,6 @@ export default function FamilyCircleManager({
           <Plus className="h-3.5 w-3.5" />
           Add Another Catchphrase
         </button>
-      </div>
-
-      {/* Section 3: Your Info, PIN & Family Tracking Link */}
-      <div className="space-y-3 rounded-2xl border border-zinc-800/90 bg-zinc-950/85 p-4">
-        <div className="flex items-center gap-2">
-          <Shield className="h-4 w-4 text-emerald-400" />
-          <h2 className="text-sm font-semibold text-zinc-100">
-            Your Safety Profile &amp; PIN
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block">
-            <span className="text-[11px] font-medium text-zinc-400">Your Name</span>
-            <input
-              type="text"
-              value={config.riderName}
-              onChange={(e) => updateField("riderName", e.target.value)}
-              placeholder="Ananya"
-              className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
-            />
-          </label>
-          <label className="block">
-            <span className="text-[11px] font-medium text-zinc-400">Your Phone</span>
-            <input
-              type="tel"
-              value={config.riderPhone}
-              onChange={(e) => updateField("riderPhone", e.target.value)}
-              placeholder="+91 98200 11223"
-              className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
-            />
-          </label>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block">
-            <span className="text-[11px] font-medium text-zinc-400">
-              4-Digit Safe-End PIN
-            </span>
-            <div className="relative mt-1">
-              <input
-                type={showPin ? "text" : "password"}
-                inputMode="numeric"
-                maxLength={4}
-                value={config.safeEndPin}
-                onChange={(e) =>
-                  updateField("safeEndPin", e.target.value.replace(/\D/g, "").slice(0, 4))
-                }
-                placeholder="2580"
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 py-2 pl-3 pr-9 text-sm tracking-[0.28em] text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPin((v) => !v)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200"
-                aria-label="Toggle PIN visibility"
-              >
-                {showPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
-          </label>
-
-          <label className="block">
-            <span className="text-[11px] font-medium text-zinc-400">Language</span>
-            <select
-              value={config.preferredLanguage}
-              onChange={(e) =>
-                updateField("preferredLanguage", e.target.value as SupportedLanguage)
-              }
-              className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
-            >
-              {LANGUAGE_OPTIONS.map((lang) => (
-                <option key={lang.code} value={lang.code}>
-                  {lang.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block">
-            <span className="text-[11px] font-medium text-zinc-400">Cab / Auto Info</span>
-            <input
-              type="text"
-              value={config.cabDetails}
-              onChange={(e) => updateField("cabDetails", e.target.value)}
-              placeholder="MH 02 DN 4821 • Dzire"
-              className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
-            />
-          </label>
-          <label className="block">
-            <span className="text-[11px] font-medium text-zinc-400">Destination</span>
-            <input
-              type="text"
-              value={config.destination}
-              onChange={(e) => updateField("destination", e.target.value)}
-              placeholder="Bandra West, Mumbai"
-              className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
-            />
-          </label>
-        </div>
-
-        {/* Shareable Tracking URL */}
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-medium text-zinc-400">
-              Private Family Map Code
-            </span>
-            <input
-              type="text"
-              value={config.circleCode}
-              onChange={(e) => updateField("circleCode", e.target.value)}
-              className="w-36 rounded-lg border border-zinc-800 bg-black/50 px-2 py-0.5 text-right font-mono text-xs text-emerald-300 focus:border-emerald-500/60 focus:outline-none"
-            />
-          </div>
-          <div className="mt-2 flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-lg bg-black/50 px-2.5 py-1.5 text-xs text-zinc-300">
-              {sharePath}
-            </code>
-            <button
-              type="button"
-              onClick={handleCopy}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
-              title="Copy link"
-            >
-              {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-            </button>
-            <a
-              href={sharePath}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
-            >
-              Open
-              <ExternalLink className="h-3 w-3" />
-            </a>
-          </div>
-        </div>
       </div>
 
       {formError && (

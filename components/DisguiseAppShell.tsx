@@ -15,13 +15,14 @@ import {
 } from "lucide-react";
 import FakeCallScreen from "@/components/FakeCallScreen";
 import IncomingCallScreen from "@/components/IncomingCallScreen";
+import SafeEndPinModal from "@/components/SafeEndPinModal";
 import { loadLocalCircleConfig } from "@/lib/localDb";
 import {
   DEFAULT_PERSONAS,
   DISGUISE_APPS,
-  SIMULATED_CAB_ROUTE,
   createDefaultCircleConfig,
 } from "@/lib/mockData";
+import { useCovertSosController } from "@/lib/stateMachine";
 import type {
   DisguiseAppId,
   PersonaConfig,
@@ -53,19 +54,27 @@ export default function DisguiseAppShell({
 
   const [failPhase, setFailPhase] = useState<FailPhase>("SPLASH");
   const [callStage, setCallStage] = useState<CallStage>("NONE");
-  const [isCovertSosLive, setIsCovertSosLive] = useState(false);
+  const [pinModalOpen, setPinModalOpen] = useState(false);
 
-  // Install prompt for Android Chrome Home Screen shortcut
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(
     null,
   );
   const [isStandalone, setIsStandalone] = useState(false);
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const simIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const simIdxRef = useRef(0);
   const configRef = useRef(config);
   configRef.current = config;
+
+  const activePersona: PersonaConfig =
+    config.personas.find((p) => p.id === config.disguiseShortcut.defaultPersonaId) ??
+    config.personas[0] ??
+    DEFAULT_PERSONAS[0];
+
+  const {
+    state: sosState,
+    activateLiveGpsSos,
+    confirmSafeEndWithPin,
+  } = useCovertSosController(config, activePersona.id);
 
   useEffect(() => {
     let active = true;
@@ -92,7 +101,6 @@ export default function DisguiseAppShell({
       active = false;
       window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
       if (timerRef.current) clearTimeout(timerRef.current);
-      if (simIntervalRef.current) clearInterval(simIntervalRef.current);
     };
   }, []);
 
@@ -103,7 +111,6 @@ export default function DisguiseAppShell({
         ? false
         : config.disguiseShortcut.failToOpenEnabled;
 
-  // Initial brief splash when opening in Fail-to-Open mode
   useEffect(() => {
     if (!loaded || !failToOpenEnabled) return;
     setFailPhase("SPLASH");
@@ -113,16 +120,14 @@ export default function DisguiseAppShell({
     return () => clearTimeout(t);
   }, [loaded, failToOpenEnabled]);
 
-  const activePersona: PersonaConfig =
-    config.personas.find((p) => p.id === config.disguiseShortcut.defaultPersonaId) ??
-    config.personas[0] ??
-    DEFAULT_PERSONAS[0];
-
   const triggerDecoyCall = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current);
     const timing = configRef.current.disguiseShortcut.triggerTiming;
     if (timing === "instant") {
       setCallStage("ACTIVE");
+      void activateLiveGpsSos(
+        `Decoy call started via ${meta.appName} — live GPS active`,
+      );
       return;
     }
     setCallStage("ARMING");
@@ -130,45 +135,7 @@ export default function DisguiseAppShell({
     timerRef.current = setTimeout(() => {
       setCallStage("INCOMING");
     }, delayMs);
-  }, []);
-
-  const pushSimulatedSos = useCallback(async (index: number, isStart: boolean) => {
-    const wp = SIMULATED_CAB_ROUTE[index % SIMULATED_CAB_ROUTE.length];
-    const cfg = configRef.current;
-    const now = new Date().toISOString();
-    try {
-      await fetch("/api/sos/stream", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          circleCode: cfg.circleCode,
-          action: isStart ? "START_SOS" : "LOCATION_UPDATE",
-          triggerReason: `Covert trigger via ${meta.appName} shortcut`,
-          activePersona: cfg.disguiseShortcut.defaultPersonaId,
-          location: { ...wp.point, timestamp: now },
-          anomalies: wp.anomalies,
-          riderSnapshot: {
-            riderName: cfg.riderName,
-            cabDetails: cfg.cabDetails,
-            destination: cfg.destination,
-          },
-        }),
-      });
-    } catch {
-      // ignore
-    }
-  }, [meta.appName]);
-
-  const startSimulatedSos = useCallback(() => {
-    setIsCovertSosLive(true);
-    simIdxRef.current = 0;
-    pushSimulatedSos(0, true);
-    if (simIntervalRef.current) clearInterval(simIntervalRef.current);
-    simIntervalRef.current = setInterval(() => {
-      simIdxRef.current = (simIdxRef.current + 1) % SIMULATED_CAB_ROUTE.length;
-      pushSimulatedSos(simIdxRef.current, false);
-    }, 3000);
-  }, [pushSimulatedSos]);
+  }, [activateLiveGpsSos, meta.appName]);
 
   const handleRetryClick = () => {
     if (failPhase === "FAILED_ONCE") {
@@ -178,7 +145,6 @@ export default function DisguiseAppShell({
         setFailPhase("FAILED_TWICE");
       }, 650);
     } else if (failPhase === "FAILED_TWICE") {
-      // Second Retry = silent confirmation to trigger decoy call
       triggerDecoyCall();
     }
   };
@@ -209,7 +175,12 @@ export default function DisguiseAppShell({
     return (
       <IncomingCallScreen
         persona={activePersona}
-        onAccept={() => setCallStage("ACTIVE")}
+        onAccept={() => {
+          setCallStage("ACTIVE");
+          void activateLiveGpsSos(
+            `Decoy call picked up via ${meta.appName} — live GPS active`,
+          );
+        }}
         onDecline={() => {
           setCallStage("NONE");
           setFailPhase("CANCELLED");
@@ -222,9 +193,15 @@ export default function DisguiseAppShell({
     return (
       <FakeCallScreen
         persona={activePersona}
-        isCovertSosLive={isCovertSosLive}
+        isCovertSosLive={sosState.isCovertSosLive}
         mockMode={config.mockMode}
-        onSimulateCatchphrase={startSimulatedSos}
+        catchphrases={config.catchphrases}
+        language={config.preferredLanguage}
+        onSimulateCatchphrase={(reason) => {
+          void activateLiveGpsSos(
+            reason ?? `Covert trigger via ${meta.appName} shortcut`,
+          );
+        }}
         onEndCall={() => {
           setCallStage("NONE");
           setFailPhase("CANCELLED");
@@ -235,8 +212,8 @@ export default function DisguiseAppShell({
 
   return (
     <div className="safe-top safe-bottom min-h-dvh bg-[#0d0f14] text-zinc-100 select-none">
-      {/* Subtle browser-only top bar for back/install (hidden when installed as standalone shortcut) */}
-      {!isStandalone && (
+      {/* Subtle browser top bar (hidden in standalone shortcut); tiny 6px dot opens Safe-End PIN if SOS is live */}
+      {!isStandalone ? (
         <div className="flex items-center justify-between border-b border-zinc-900 bg-black/40 px-3 py-2 text-[11px] text-zinc-400">
           <Link
             href="/"
@@ -246,9 +223,20 @@ export default function DisguiseAppShell({
             Setup
           </Link>
 
-          <span className="truncate px-2 text-zinc-500">
-            Shortcut Preview: {meta.appName}
-          </span>
+          <div className="flex items-center gap-2 truncate px-2 text-zinc-500">
+            <span className="truncate">Shortcut: {meta.appName}</span>
+            {sosState.isCovertSosLive && (
+              <button
+                type="button"
+                onClick={() => setPinModalOpen(true)}
+                className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-zinc-800"
+                title="Active tracking — enter Safe-End PIN"
+                aria-label="Open Safe-End PIN"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500/80" />
+              </button>
+            )}
+          </div>
 
           {installPrompt ? (
             <button
@@ -263,6 +251,17 @@ export default function DisguiseAppShell({
             <span className="text-[10px] text-zinc-600">Add to Home</span>
           )}
         </div>
+      ) : (
+        sosState.isCovertSosLive && (
+          <button
+            type="button"
+            onClick={() => setPinModalOpen(true)}
+            className="fixed right-3 top-3 z-50 flex h-6 w-6 items-center justify-center rounded-full"
+            aria-label="Open Safe-End PIN"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500/75" />
+          </button>
+        )
       )}
 
       {/* Mode A: Realistic Fail-to-Open Confirmation Cover */}
@@ -303,7 +302,7 @@ export default function DisguiseAppShell({
                   {meta.appName} closed
                 </p>
                 <p className="mt-1 text-xs text-zinc-500">
-                  No background actions were started.
+                  No actions started.
                 </p>
               </div>
               <div className="flex gap-2">
@@ -323,7 +322,6 @@ export default function DisguiseAppShell({
               </div>
             </div>
           ) : (
-            /* Android Material-Dark Fail-to-Open Dialog */
             <div className="w-full max-w-xs rounded-[28px] border border-zinc-800 bg-[#1e2128] p-6 shadow-2xl">
               <div className="flex items-center gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-zinc-300">
@@ -367,7 +365,6 @@ export default function DisguiseAppShell({
           )}
         </div>
       ) : (
-        /* Mode B: Working Fake Utility App (Calculator / Quick Notes / Daily Journal) */
         <div className="mx-auto max-w-md px-4 py-4">
           {appId === "calculator" && (
             <WorkingCalculator
@@ -383,11 +380,17 @@ export default function DisguiseAppShell({
           )}
         </div>
       )}
+
+      <SafeEndPinModal
+        open={pinModalOpen}
+        expectedPin={config.safeEndPin}
+        onConfirmSafe={confirmSafeEndWithPin}
+        onClose={() => setPinModalOpen(false)}
+      />
     </div>
   );
 }
 
-/* ------------------ Working Calculator Cover ------------------ */
 function WorkingCalculator({
   safePin,
   onSecretTrigger,
@@ -425,7 +428,6 @@ function WorkingCalculator({
 
   const handleEquals = () => {
     const now = Date.now();
-    // Secret triggers: entering 4-digit PIN + '=' OR pressing '=' twice quickly
     if (display === safePin || now - lastEqualsAtRef.current < 900) {
       lastEqualsAtRef.current = 0;
       onSecretTrigger();
@@ -547,7 +549,6 @@ function CalcBtn({
   );
 }
 
-/* ------------------ Working Quick Notes Cover ------------------ */
 function WorkingNotes({ onSecretTrigger }: { onSecretTrigger: () => void }) {
   const [notes, setNotes] = useState([
     {
@@ -631,7 +632,6 @@ function WorkingNotes({ onSecretTrigger }: { onSecretTrigger: () => void }) {
   );
 }
 
-/* ------------------ Working Daily Journal Cover ------------------ */
 function WorkingJournal({ onSecretTrigger }: { onSecretTrigger: () => void }) {
   const [entry, setEntry] = useState(
     "Long week wrapping up work. Planning to catch up on sleep and visit family over the weekend.",

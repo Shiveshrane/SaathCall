@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AppWindow,
   ChevronDown,
@@ -11,6 +11,7 @@ import {
   EyeOff,
   Home,
   Lock,
+  Navigation,
   PhoneCall,
   Play,
   RotateCcw,
@@ -25,6 +26,7 @@ import FakeCallScreen from "@/components/FakeCallScreen";
 import FamilyCircleManager from "@/components/FamilyCircleManager";
 import IncomingCallScreen from "@/components/IncomingCallScreen";
 import PersonaManager from "@/components/PersonaManager";
+import SafeEndPinModal from "@/components/SafeEndPinModal";
 import StandbyGuardScreen from "@/components/StandbyGuardScreen";
 import {
   loadLocalCircleConfig,
@@ -37,6 +39,7 @@ import {
   SIMULATED_CAB_ROUTE,
   createDefaultCircleConfig,
 } from "@/lib/mockData";
+import { useCovertSosController } from "@/lib/stateMachine";
 import type {
   AppScreenMode,
   PersonaConfig,
@@ -60,25 +63,21 @@ export default function RiderHomePage() {
   const [localDbBackend, setLocalDbBackend] = useState<LocalDbBackend>("indexeddb");
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
-  const [isCovertSosLive, setIsCovertSosLive] = useState(false);
-  const [isSimulatingCab, setIsSimulatingCab] = useState(false);
-  const [simStep, setSimStep] = useState(0);
   const [armedHint, setArmedHint] = useState<string | null>(null);
   const [simDrawerOpen, setSimDrawerOpen] = useState(false);
+  const [pinModalOpen, setPinModalOpen] = useState(false);
 
   const ringTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const simIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const simIndexRef = useRef<number>(0);
   const configRef = useRef<RiderCircleConfig>(config);
-  const personaRef = useRef<PersonaId>(activePersonaId);
+  configRef.current = config;
 
-  useEffect(() => {
-    configRef.current = config;
-  }, [config]);
-
-  useEffect(() => {
-    personaRef.current = activePersonaId;
-  }, [activePersonaId]);
+  const {
+    state: sosState,
+    activateLiveGpsSos,
+    startSimulatedCabSos,
+    confirmSafeEndWithPin,
+    resetSession,
+  } = useCovertSosController(config, activePersonaId);
 
   useEffect(() => {
     let cancelled = false;
@@ -103,7 +102,6 @@ export default function RiderHomePage() {
   useEffect(() => {
     return () => {
       if (ringTimerRef.current) clearTimeout(ringTimerRef.current);
-      if (simIntervalRef.current) clearInterval(simIntervalRef.current);
     };
   }, []);
 
@@ -146,6 +144,7 @@ export default function RiderHomePage() {
     clearRingTimer();
     setActivePersonaId(personaId);
     setScreenMode("ACTIVE_DECOY_CALL");
+    void activateLiveGpsSos("Decoy call started — live GPS active");
   };
 
   const armRandomIncomingCall = (personaId: PersonaId) => {
@@ -160,129 +159,10 @@ export default function RiderHomePage() {
     }, delayMs);
   };
 
-  const pushSimulatedWaypoint = useCallback(
-    async (index: number, isStart: boolean, reason?: string) => {
-      const wp = SIMULATED_CAB_ROUTE[index % SIMULATED_CAB_ROUTE.length];
-      const currentCfg = configRef.current;
-      const now = new Date().toISOString();
-
-      const body = {
-        circleCode: currentCfg.circleCode,
-        action: isStart ? "START_SOS" : "LOCATION_UPDATE",
-        triggerReason: reason ?? "Simulated catchphrase trigger (Phase 1 demo)",
-        activePersona: personaRef.current,
-        location: { ...wp.point, timestamp: now },
-        anomalies: wp.anomalies,
-        riderSnapshot: {
-          riderName: currentCfg.riderName,
-          cabDetails: currentCfg.cabDetails,
-          destination: currentCfg.destination,
-        },
-        event:
-          !isStart && wp.note
-            ? {
-                type:
-                  wp.anomalies.includes("SUDDEN_STOP") ||
-                  wp.anomalies.includes("ROUTE_DEVIATION") ||
-                  wp.anomalies.includes("HIGHWAY_SPEED") ||
-                  wp.anomalies.includes("LOW_BATTERY")
-                    ? "ANOMALY"
-                    : "LOCATION_UPDATE",
-                title: wp.note,
-                detail: wp.point.address || "",
-                timestamp: now,
-              }
-            : undefined,
-      };
-
-      try {
-        await fetch("/api/sos/stream", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        });
-      } catch {
-        // Keep demo loop running gracefully
-      }
-    },
-    [],
-  );
-
-  const startSimulatedSos = useCallback(
-    (reason?: string) => {
-      setIsCovertSosLive(true);
-      setIsSimulatingCab(true);
-      simIndexRef.current = 0;
-      setSimStep(1);
-
-      pushSimulatedWaypoint(0, true, reason);
-
-      if (simIntervalRef.current) clearInterval(simIntervalRef.current);
-      simIntervalRef.current = setInterval(() => {
-        simIndexRef.current = (simIndexRef.current + 1) % SIMULATED_CAB_ROUTE.length;
-        setSimStep(simIndexRef.current + 1);
-        pushSimulatedWaypoint(simIndexRef.current, false);
-      }, 3000);
-    },
-    [pushSimulatedWaypoint],
-  );
-
-  const stopSimulatedSosSafeEnd = useCallback(async () => {
-    if (simIntervalRef.current) {
-      clearInterval(simIntervalRef.current);
-      simIntervalRef.current = null;
-    }
-    setIsSimulatingCab(false);
-    setIsCovertSosLive(false);
-
-    try {
-      await fetch("/api/sos/stream", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          circleCode: configRef.current.circleCode,
-          action: "SAFE_END",
-          event: {
-            detail: "I am safe — tracking stopped from Rider screen.",
-          },
-        }),
-      });
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  const resetTracking = useCallback(async () => {
-    if (simIntervalRef.current) {
-      clearInterval(simIntervalRef.current);
-      simIntervalRef.current = null;
-    }
-    setIsSimulatingCab(false);
-    setIsCovertSosLive(false);
-    setSimStep(0);
-    simIndexRef.current = 0;
-
-    try {
-      await fetch("/api/sos/stream", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          circleCode: configRef.current.circleCode,
-          action: "RESET",
-          riderSnapshot: {
-            riderName: configRef.current.riderName,
-            cabDetails: configRef.current.cabDetails,
-            destination: configRef.current.destination,
-          },
-        }),
-      });
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  const handleStandbyTrigger = () => {
-    startSimulatedSos("Standby Ride Guard catchphrase (Phase 1 simulated)");
+  const handleStandbyTrigger = (reason?: string) => {
+    void activateLiveGpsSos(
+      reason ?? "Standby Ride Guard covert trigger",
+    );
     if (configRef.current.standbyAutoRing) {
       setScreenMode("INCOMING_DECOY_RING");
     }
@@ -291,6 +171,7 @@ export default function RiderHomePage() {
   const activePersona = getPersonaById(activePersonaId);
   const shortcutMeta = DISGUISE_APPS[config.disguiseShortcut.appId];
   const shortcutPersona = getPersonaById(config.disguiseShortcut.defaultPersonaId);
+  const primaryWaLink = sosState.waMeLinks[0] ?? null;
 
   if (screenMode === "DISGUISED_OR_ARMED") {
     return (
@@ -305,7 +186,10 @@ export default function RiderHomePage() {
     return (
       <IncomingCallScreen
         persona={activePersona}
-        onAccept={() => setScreenMode("ACTIVE_DECOY_CALL")}
+        onAccept={() => {
+          setScreenMode("ACTIVE_DECOY_CALL");
+          void activateLiveGpsSos("Decoy call picked up — live GPS active");
+        }}
         onDecline={() => setScreenMode("IDLE_SETUP")}
       />
     );
@@ -315,11 +199,15 @@ export default function RiderHomePage() {
     return (
       <FakeCallScreen
         persona={activePersona}
-        isCovertSosLive={isCovertSosLive}
+        isCovertSosLive={sosState.isCovertSosLive}
         mockMode={config.mockMode}
-        onSimulateCatchphrase={() =>
-          startSimulatedSos("Catchphrase spoken during decoy call (simulated)")
-        }
+        catchphrases={config.catchphrases}
+        language={config.preferredLanguage}
+        onSimulateCatchphrase={(reason) => {
+          void activateLiveGpsSos(
+            reason ?? "Catchphrase triggered during decoy call",
+          );
+        }}
         onEndCall={() => setScreenMode("IDLE_SETUP")}
       />
     );
@@ -328,7 +216,9 @@ export default function RiderHomePage() {
   if (screenMode === "STANDBY_GUARD") {
     return (
       <StandbyGuardScreen
-        isCovertSosLive={isCovertSosLive}
+        isCovertSosLive={sosState.isCovertSosLive}
+        catchphrases={config.catchphrases}
+        language={config.preferredLanguage}
         onSimulateTrigger={handleStandbyTrigger}
         onExit={() => setScreenMode("IDLE_SETUP")}
       />
@@ -343,7 +233,7 @@ export default function RiderHomePage() {
           <div className="flex items-center gap-2.5">
             <div className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900">
               <ShieldCheck className="h-4 w-4 text-emerald-400" />
-              {isCovertSosLive && (
+              {sosState.isCovertSosLive && (
                 <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-500/80" />
               )}
             </div>
@@ -353,7 +243,7 @@ export default function RiderHomePage() {
               </h1>
               <p className="text-[11px] text-zinc-500">
                 {hydrated
-                  ? `${config.contacts.length} contacts • ${config.catchphrases.length} phrases • On-Device`
+                  ? `${config.riderName} • ${config.contacts.length} family • ${config.catchphrases.length} phrases`
                   : "Loading on-device vault..."}
               </p>
             </div>
@@ -370,22 +260,42 @@ export default function RiderHomePage() {
           </a>
         </header>
 
-        {/* Discreet Background Tracking Indicator */}
-        {isCovertSosLive && (
-          <div className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950/90 px-3.5 py-2.5">
-            <div className="flex items-center gap-2 text-xs text-zinc-300">
-              <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500/80" />
-              <span>
-                Tracking active ({simStep}/{SIMULATED_CAB_ROUTE.length})
-              </span>
+        {/* Discreet Background Tracking Indicator (requires 4-digit PIN to stop) */}
+        {sosState.isCovertSosLive && (
+          <div className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-950/90 px-3.5 py-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2 text-xs text-zinc-300">
+                <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500/80" />
+                <span className="truncate">
+                  {sosState.trackingMode === "live-gps"
+                    ? sosState.gpsStatus || "Live GPS active"
+                    : `Demo cab active (${sosState.simStep}/${SIMULATED_CAB_ROUTE.length})`}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPinModalOpen(true)}
+                className="shrink-0 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800"
+              >
+                Stop (PIN)
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={stopSimulatedSosSafeEnd}
-              className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800"
-            >
-              Stop Tracking
-            </button>
+
+            {primaryWaLink && sosState.whatsappStatus === "preview" && (
+              <div className="flex items-center justify-between gap-2 border-t border-zinc-800/80 pt-2">
+                <span className="text-[10px] text-zinc-500">
+                  WhatsApp preview ready (Twilio optional)
+                </span>
+                <a
+                  href={primaryWaLink.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[11px] font-medium text-emerald-400 hover:text-emerald-300"
+                >
+                  Send to {primaryWaLink.relation} ↗
+                </a>
+              </div>
+            )}
           </div>
         )}
 
@@ -552,13 +462,13 @@ export default function RiderHomePage() {
                     Standby Lock
                   </p>
                   <p className="truncate text-[10px] text-zinc-500">
-                    Dimmed wake-lock
+                    Voice + Wake Lock
                   </p>
                 </div>
               </button>
             </section>
 
-            {/* Collapsible Demo Simulator (Cleanly tucked away) */}
+            {/* Collapsible Live GPS & Demo Simulator */}
             <section className="rounded-2xl border border-zinc-800/80 bg-zinc-950/70">
               <button
                 type="button"
@@ -567,10 +477,10 @@ export default function RiderHomePage() {
               >
                 <div>
                   <p className="text-xs font-semibold text-zinc-300">
-                    Live Map Demo Simulator
+                    Live Tracking &amp; GPS Test
                   </p>
                   <p className="text-[10px] text-zinc-500">
-                    Test moving cab route on /family/{config.circleCode} (0 credits)
+                    Stream your real phone GPS or demo route to /family/{config.circleCode}
                   </p>
                 </div>
                 {simDrawerOpen ? (
@@ -581,43 +491,58 @@ export default function RiderHomePage() {
               </button>
 
               {simDrawerOpen && (
-                <div className="flex flex-wrap gap-2 border-t border-zinc-800/80 px-4 py-3">
-                  {!isSimulatingCab ? (
+                <div className="space-y-2 border-t border-zinc-800/80 px-4 py-3">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <button
                       type="button"
-                      onClick={() =>
-                        startSimulatedSos("Simulated Covert SOS + Moving Cab")
-                      }
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-zinc-100 px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-white"
+                      onClick={() => {
+                        void activateLiveGpsSos("Manual live GPS test");
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
+                    >
+                      <Navigation className="h-3.5 w-3.5" />
+                      Start Real Live Phone GPS
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => startSimulatedCabSos()}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-zinc-100 px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-white"
                     >
                       <Play className="h-3.5 w-3.5" />
-                      Simulate SOS + Moving Cab
+                      Simulate Mumbai Cab
                     </button>
-                  ) : (
+                  </div>
+
+                  <div className="flex gap-2">
+                    {sosState.isCovertSosLive && (
+                      <button
+                        type="button"
+                        onClick={() => setPinModalOpen(true)}
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20"
+                      >
+                        <Square className="h-3 w-3" />
+                        Mark Safe (Enter PIN)
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={stopSimulatedSosSafeEnd}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
+                      onClick={() => {
+                        void resetSession();
+                      }}
+                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
                     >
-                      <Square className="h-3 w-3" />
-                      Mark Safe ({simStep}/{SIMULATED_CAB_ROUTE.length})
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Reset
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={resetTracking}
-                    className="inline-flex items-center justify-center gap-1 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Reset
-                  </button>
+                  </div>
                 </div>
               )}
             </section>
           </div>
         )}
 
-        {/* TAB 2: FAMILY CONTACTS & CATCHPHRASES */}
+        {/* TAB 2: FAMILY CONTACTS, PROFILE & CATCHPHRASES */}
         {activeTab === "family" && (
           <FamilyCircleManager
             config={config}
@@ -681,6 +606,14 @@ export default function RiderHomePage() {
           />
         </div>
       </nav>
+
+      {/* Safe-End 4-Digit PIN Modal */}
+      <SafeEndPinModal
+        open={pinModalOpen}
+        expectedPin={config.safeEndPin}
+        onConfirmSafe={confirmSafeEndWithPin}
+        onClose={() => setPinModalOpen(false)}
+      />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 {
+  "id": "/disguise/calculator",
   "name": "Calculator",
   "short_name": "Calculator",
   "description": "Fast everyday calculator",
@@ -13,13 +14,19 @@
       "src": "/icons/calc-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/icons/calc-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/calc-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

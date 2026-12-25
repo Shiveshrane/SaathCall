@@ -2,10 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Lock } from "lucide-react";
+import { startCatchphraseListener } from "@/lib/speechListener";
+import type { SupportedLanguage } from "@/lib/types";
 
 interface StandbyGuardScreenProps {
   isCovertSosLive: boolean;
-  onSimulateTrigger: () => void;
+  catchphrases?: string[];
+  language?: SupportedLanguage;
+  onSimulateTrigger: (reason?: string) => void;
   onExit: () => void;
 }
 
@@ -15,6 +19,8 @@ interface WakeLockSentinelLike {
 
 export default function StandbyGuardScreen({
   isCovertSosLive,
+  catchphrases = [],
+  language = "hi-IN",
   onSimulateTrigger,
   onExit,
 }: StandbyGuardScreenProps) {
@@ -23,6 +29,12 @@ export default function StandbyGuardScreen({
   const lastTapRef = useRef<number>(0);
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
+  const onTriggerRef = useRef(onSimulateTrigger);
+  onTriggerRef.current = onSimulateTrigger;
+  const catchphrasesRef = useRef(catchphrases);
+  catchphrasesRef.current = catchphrases;
+  const languageRef = useRef(language);
+  languageRef.current = language;
 
   useEffect(() => {
     const interval = setInterval(() => setNow(new Date()), 1000);
@@ -57,8 +69,22 @@ export default function StandbyGuardScreen({
       if (e.key === "Escape") onExitRef.current();
     };
     window.addEventListener("keydown", onKeyDown);
+
+    // 0-credit passive voice catchphrase listener in Standby Guard
+    const listener =
+      catchphrasesRef.current.length > 0
+        ? startCatchphraseListener({
+            language: languageRef.current,
+            catchphrases: catchphrasesRef.current,
+            onMatch: (phrase) => {
+              onTriggerRef.current(`Standby catchphrase detected: "${phrase}"`);
+            },
+          })
+        : null;
+
     return () => {
       window.removeEventListener("keydown", onKeyDown);
+      listener?.stop();
       if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
     };
   }, []);

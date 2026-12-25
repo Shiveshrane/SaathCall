@@ -87,8 +87,8 @@ export default function FamilySituationFeed({
   const status = session?.status ?? "IDLE";
   const loc = session?.currentLocation ?? null;
   const riderName = session?.riderName || "Rider";
-  const cabDetails = session?.cabDetails || "Not provided";
-  const destination = session?.destination || "Not provided";
+  const cabDetails = session?.cabDetails?.trim() || "";
+  const destination = session?.destination?.trim() || "";
   const anomalies = session?.anomalies ?? [];
   const timeline: TimelineEvent[] = session?.timeline ?? [];
 
@@ -127,14 +127,18 @@ export default function FamilySituationFeed({
           {riderName}
         </h2>
         <div className="mt-1.5 space-y-1 text-xs text-zinc-400">
-          <p className="flex items-center gap-1.5">
-            <Car className="h-3.5 w-3.5 text-zinc-500" />
-            <span>{cabDetails}</span>
-          </p>
-          <p className="flex items-center gap-1.5">
-            <Navigation className="h-3.5 w-3.5 text-zinc-500" />
-            <span>To: {destination}</span>
-          </p>
+          {cabDetails && (
+            <p className="flex items-center gap-1.5">
+              <Car className="h-3.5 w-3.5 text-zinc-500" />
+              <span>{cabDetails}</span>
+            </p>
+          )}
+          {destination && (
+            <p className="flex items-center gap-1.5">
+              <Navigation className="h-3.5 w-3.5 text-zinc-500" />
+              <span>To: {destination}</span>
+            </p>
+          )}
           {session?.triggerReason && (
             <p className="flex items-center gap-1.5 text-amber-300/90">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -294,9 +298,21 @@ export default function FamilySituationFeed({
       {/* WhatsApp Alert Preview */}
       {session?.whatsappPreviewText && (
         <div className="rounded-2xl border border-emerald-500/25 bg-[#0b1f17]/70 p-4">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
-            Automated WhatsApp Alert Preview
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
+              {session.whatsappDispatched
+                ? "WhatsApp Alert Sent (Twilio)"
+                : "WhatsApp Alert Preview"}
+            </p>
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(session.whatsappPreviewText)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[10px] font-medium text-emerald-300 hover:text-emerald-200"
+            >
+              Share on WhatsApp ↗
+            </a>
+          </div>
           <pre className="mt-2 whitespace-pre-wrap font-sans text-xs leading-relaxed text-zinc-200">
             {session.whatsappPreviewText}
           </pre>
