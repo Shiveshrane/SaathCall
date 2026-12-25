@@ -61,6 +61,7 @@ export default function FakeCallScreen({
   const [isMuted, setIsMuted] = useState(false);
   const [isSpeaker, setIsSpeaker] = useState(false);
   const [isHeld, setIsHeld] = useState(false);
+  const [isManualRecording, setIsManualRecording] = useState(false);
   const [showKeypad, setShowKeypad] = useState(false);
   const [digits, setDigits] = useState("");
   const [isCallerSpeaking, setIsCallerSpeaking] = useState(false);
@@ -106,6 +107,7 @@ export default function FakeCallScreen({
         isMuted={isMuted}
         isSpeaker={isSpeaker}
         isHeld={isHeld}
+        isManualRecording={isManualRecording}
         covertSosEscalated={isPrismEscalated}
         manualSendSeq={manualSendSeq}
         simulatePrismSeq={simulatePrismSeq}
@@ -254,11 +256,23 @@ export default function FakeCallScreen({
             active={isHeld}
             onClick={() => setIsHeld((v) => !v)}
           />
-          {/* Discreet tap-to-send override disguised as standard Android Record button */}
+          {/* Discreet Record button: in Live Mode tap to start speaking, tap again to send cleanly! */}
           <CallButton
             icon={<Disc className="h-5 w-5" />}
             label="Record"
-            onClick={() => setManualSendSeq((n) => n + 1)}
+            active={isManualRecording}
+            onClick={() => {
+              if (mockMode) {
+                setManualSendSeq((n) => n + 1);
+                return;
+              }
+              if (!isManualRecording) {
+                setIsManualRecording(true);
+              } else {
+                setIsManualRecording(false);
+                setManualSendSeq((n) => n + 1);
+              }
+            }}
           />
         </div>
       )}

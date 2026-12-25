@@ -9,10 +9,10 @@ import type {
 } from "@/lib/types";
 
 export const MAX_LIVE_TURNS = 8;
-const SILENCE_MS = 1400;
-const MAX_CLIP_MS = 7500;
-const MIN_SPEECH_MS = 350;
-const RMS_SPEECH_THRESHOLD = 0.008;
+const SILENCE_MS = 1500;
+const MAX_CLIP_MS = 8000;
+const MIN_SPEECH_MS = 600;
+const MIN_RMS_FLOOR = 0.028;
 
 interface VoiceCallEngineProps {
   riderName: string;
@@ -23,6 +23,7 @@ interface VoiceCallEngineProps {
   isMuted: boolean;
   isSpeaker: boolean;
   isHeld: boolean;
+  isManualRecording?: boolean;
   covertSosEscalated: boolean;
   /** Incrementing this counter flushes current recording (Live) or runs next mock turn (Mock) */
   manualSendSeq: number;
@@ -168,6 +169,7 @@ export default function VoiceCallEngine({
   isMuted,
   isSpeaker,
   isHeld,
+  isManualRecording = false,
   covertSosEscalated,
   manualSendSeq,
   simulatePrismSeq,
@@ -191,6 +193,7 @@ export default function VoiceCallEngine({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const hasSpeechRef = useRef(false);
+  const noiseFloorRef = useRef(0.012);
   const recStartedAtRef = useRef(0);
   const clipStartedAtRef = useRef(0);
   const lastLoudAtRef = useRef(0);
@@ -205,6 +208,7 @@ export default function VoiceCallEngine({
     isMuted,
     isSpeaker,
     isHeld,
+    isManualRecording,
     covertSosEscalated,
     onSpeakingChange,
     onStatusChange,
@@ -219,6 +223,7 @@ export default function VoiceCallEngine({
     isMuted,
     isSpeaker,
     isHeld,
+    isManualRecording,
     covertSosEscalated,
     onSpeakingChange,
     onStatusChange,
@@ -489,7 +494,6 @@ export default function VoiceCallEngine({
       if (rawBlob.size < 1200) return;
 
       isBusyRef.current = true;
-      turnCountRef.current += 1;
 
       try {
         const {
@@ -527,9 +531,11 @@ export default function VoiceCallEngine({
         const sttData = (await sttRes.json()) as { transcript?: string };
         const transcript = (sttData.transcript || "").trim();
         if (!transcript || transcript.length < 2) {
-          propsRef.current.onStatusChange?.("stt: silence/empty");
+          propsRef.current.onStatusChange?.("stt: no speech heard");
           return;
         }
+        // Only count real non-empty spoken turns toward the 8-turn cap
+        turnCountRef.current += 1;
         propsRef.current.onStatusChange?.(`prism+chat: "${transcript.slice(0, 26)}"`);
 
         // 2. Parallel Sarvam Prism + Sarvam 105B Conversations
@@ -774,14 +780,38 @@ export default function VoiceCallEngine({
             const rms = Math.sqrt(sumSq / buf.length);
             const now = Date.now();
 
+            // Adaptive ambient noise floor so fan/AC hum never falsely triggers STT
+            const dynamicThreshold = Math.max(
+              MIN_RMS_FLOOR,
+              noiseFloorRef.current * 2.4,
+            );
+            if (!hasSpeechRef.current && rms < dynamicThreshold) {
+              noiseFloorRef.current = noiseFloorRef.current * 0.92 + rms * 0.08;
+            }
+
             tickCount += 1;
             if (tickCount % 7 === 0) {
               propsRef.current.onStatusChange?.(
-                `listening • rms:${rms.toFixed(3)} • ${hasSpeechRef.current ? "voice" : "quiet"}`,
+                `rms:${rms.toFixed(3)} / thr:${dynamicThreshold.toFixed(3)} • ${
+                  propsRef.current.isManualRecording
+                    ? "REC"
+                    : hasSpeechRef.current
+                      ? "voice"
+                      : "ready"
+                }`,
               );
             }
 
-            if (rms >= RMS_SPEECH_THRESHOLD) {
+            // While user is explicitly holding/toggling Record, don't auto-cut early
+            if (propsRef.current.isManualRecording) {
+              if (now - recStartedAtRef.current >= MAX_CLIP_MS) {
+                forceSubmitRef.current = true;
+                rec.stop();
+              }
+              return;
+            }
+
+            if (rms >= dynamicThreshold) {
               if (!hasSpeechRef.current) {
                 clipStartedAtRef.current = now;
               }
@@ -797,11 +827,10 @@ export default function VoiceCallEngine({
               hasSpeechRef.current &&
               ((silenceElapsed >= SILENCE_MS && speechElapsed >= MIN_SPEECH_MS) ||
                 speechElapsed >= MAX_CLIP_MS ||
-                totalRecElapsed >= 12_000)
+                totalRecElapsed >= 10_000)
             ) {
               rec.stop();
             } else if (!hasSpeechRef.current && totalRecElapsed >= MAX_CLIP_MS) {
-              // Flush silent buffer cleanly every 7.5s so recorder never accumulates >8s
               rec.stop();
             }
           }, 150);
@@ -835,7 +864,26 @@ export default function VoiceCallEngine({
     };
   }, [mockMode, processLiveAudioClip]);
 
-  // Manual tap-to-send override (Avatar or Record button)
+  // Explicit Record toggle start: reset recorder to a clean fresh clip when turned ON
+  const prevManualRecRef = useRef(isManualRecording);
+  useEffect(() => {
+    if (isManualRecording === prevManualRecRef.current) return;
+    prevManualRecRef.current = isManualRecording;
+    if (propsRef.current.mockMode) return;
+
+    const rec = mediaRecorderRef.current;
+    if (isManualRecording && rec && rec.state === "recording" && !isBusyRef.current) {
+      hasSpeechRef.current = false;
+      forceSubmitRef.current = false;
+      try {
+        rec.stop();
+      } catch {
+        // ignore
+      }
+    }
+  }, [isManualRecording]);
+
+  // Manual tap-to-send override (Avatar or finishing Record)
   const prevManualRef = useRef(manualSendSeq);
   useEffect(() => {
     if (manualSendSeq === prevManualRef.current) return;
