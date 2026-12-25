@@ -92,27 +92,32 @@ function normalizePersonas(list: unknown): PersonaConfig[] {
   if (!Array.isArray(list) || list.length === 0) {
     return DEFAULT_PERSONAS.map((p) => ({ ...p }));
   }
-  const cleaned = list
-    .map((p, idx) => {
-      const obj = (p ?? {}) as Partial<PersonaConfig>;
-      const displayName = (obj.displayName || "").trim();
-      if (!displayName) return null;
-      return {
-        id: obj.id?.trim() || `persona-${idx + 1}`,
-        displayName: displayName.slice(0, 32),
-        relationLabel: (obj.relationLabel || "Family").trim().slice(0, 24),
-        phoneDisplay: (obj.phoneDisplay || "+91 98200 ••000").trim().slice(0, 24),
-        avatarBg: obj.avatarBg || "bg-slate-700",
-        language: obj.language || "hi-IN",
-        openingLine:
-          (obj.openingLine || "").trim() ||
-          `Hello, kahan tak pahunche? Main gate par hi wait kar raha hoon.`,
-        covertReassuranceLine:
-          (obj.covertReassuranceLine || "").trim() ||
-          `Theek hai, maine live location aur cab number note kar liya hai. Line par hi rehna.`,
-      } satisfies PersonaConfig;
-    })
-    .filter((p): p is PersonaConfig => p !== null);
+  const cleaned: PersonaConfig[] = [];
+  for (let idx = 0; idx < list.length; idx += 1) {
+    const obj = (list[idx] ?? {}) as Partial<PersonaConfig>;
+    const displayName = (obj.displayName || "").trim();
+    if (!displayName) continue;
+    cleaned.push({
+      id: obj.id?.trim() || `persona-${idx + 1}`,
+      displayName: displayName.slice(0, 32),
+      relationLabel: (obj.relationLabel || "Family").trim().slice(0, 24),
+      phoneDisplay: (obj.phoneDisplay || "+91 98200 ••000").trim().slice(0, 24),
+      avatarBg: obj.avatarBg || "bg-slate-700",
+      language: obj.language || "hi-IN",
+      voiceGender:
+        obj.voiceGender === "male" || obj.voiceGender === "female"
+          ? obj.voiceGender
+          : obj.id === "papa"
+            ? "male"
+            : "female",
+      openingLine:
+        (obj.openingLine || "").trim() ||
+        `Hello, kahan tak pahunche? Main gate par hi wait kar raha hoon.`,
+      covertReassuranceLine:
+        (obj.covertReassuranceLine || "").trim() ||
+        `Theek hai, maine live location aur cab number note kar liya hai. Line par hi rehna.`,
+    });
+  }
 
   return cleaned.length > 0 ? cleaned : DEFAULT_PERSONAS.map((p) => ({ ...p }));
 }

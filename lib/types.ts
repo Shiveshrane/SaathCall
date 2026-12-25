@@ -8,6 +8,8 @@ export type SupportedLanguage =
 
 export type PersonaId = string;
 
+export type VoiceGender = "male" | "female";
+
 export interface PersonaConfig {
   id: PersonaId;
   displayName: string;
@@ -15,8 +17,14 @@ export interface PersonaConfig {
   phoneDisplay: string;
   avatarBg: string;
   language: SupportedLanguage;
+  voiceGender?: VoiceGender;
   openingLine: string;
   covertReassuranceLine: string;
+}
+
+export interface ChatTurn {
+  role: "user" | "assistant";
+  content: string;
 }
 
 export type DisguiseAppId = "calculator" | "notes" | "journal";
@@ -124,6 +132,7 @@ export interface SosSessionState {
   trail: TelemetryPoint[];
   anomalies: AnomalyType[];
   latestPrism: PrismScore | null;
+  prismEscalated?: boolean;
   timeline: TimelineEvent[];
   whatsappDispatched: boolean;
   whatsappPreviewText: string | null;

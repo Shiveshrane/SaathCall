@@ -38,6 +38,7 @@ interface StreamPostBody {
   location?: Partial<TelemetryPoint>;
   anomalies?: AnomalyType[];
   prism?: PrismScore;
+  prismEscalated?: boolean;
   event?: Partial<TimelineEvent>;
   whatsappPreviewText?: string | null;
   riderSnapshot?: Partial<Pick<RiderCircleConfig, "riderName" | "cabDetails" | "destination">>;
@@ -67,6 +68,7 @@ function makeEmptySession(
     trail: [],
     anomalies: [],
     latestPrism: null,
+    prismEscalated: false,
     timeline: [],
     whatsappDispatched: false,
     whatsappPreviewText: null,
@@ -261,6 +263,13 @@ export async function POST(request: NextRequest) {
   } else if (action === "APPEND_EVENT") {
     if (body.prism) {
       session.latestPrism = body.prism;
+    }
+    if (body.prismEscalated) {
+      session.prismEscalated = true;
+      session.status = "COVERT_SOS_LIVE";
+      if (body.triggerReason?.trim()) {
+        session.triggerReason = body.triggerReason.trim();
+      }
     }
     if (body.event?.title) {
       session.timeline = appendTimeline(session, {

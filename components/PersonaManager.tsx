@@ -15,6 +15,7 @@ import type {
   PersonaConfig,
   RiderCircleConfig,
   SupportedLanguage,
+  VoiceGender,
 } from "@/lib/types";
 
 interface PersonaManagerProps {
@@ -52,6 +53,7 @@ export default function PersonaManager({
       phoneDisplay: "+91 98201 ••512",
       avatarBg: "bg-sky-800",
       language: config.preferredLanguage,
+      voiceGender: "male",
       openingLine: "Haan bol, kahan tak pahunchi? Main bahar hi wait kar raha hoon.",
       covertReassuranceLine:
         "Theek hai, maine live location aur cab plate note kar li hai. Line pe reh.",
@@ -214,20 +216,42 @@ export default function PersonaManager({
                       </label>
                     </div>
 
-                    <div>
-                      <span className="text-[11px] text-zinc-400">Avatar Color</span>
-                      <div className="mt-1.5 flex items-center gap-2">
-                        {AVATAR_COLORS.map((c) => (
-                          <button
-                            key={c.value}
-                            type="button"
-                            onClick={() => updatePersona(persona.id, { avatarBg: c.value })}
-                            className={`h-6 w-6 rounded-full ${c.value} ring-offset-2 ring-offset-zinc-950 transition ${
-                              persona.avatarBg === c.value ? "ring-2 ring-emerald-400" : ""
-                            }`}
-                            title={c.label}
-                          />
-                        ))}
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <span className="text-[11px] text-zinc-400">Voice Gender</span>
+                        <div className="mt-1 grid grid-cols-2 gap-1.5">
+                          {(["female", "male"] as VoiceGender[]).map((g) => (
+                            <button
+                              key={g}
+                              type="button"
+                              onClick={() => updatePersona(persona.id, { voiceGender: g })}
+                              className={`rounded-lg border py-1.5 text-[11px] font-medium capitalize transition ${
+                                (persona.voiceGender ?? "female") === g
+                                  ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-300"
+                                  : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
+                              }`}
+                            >
+                              {g}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <span className="text-[11px] text-zinc-400">Avatar Color</span>
+                        <div className="mt-2 flex items-center gap-2">
+                          {AVATAR_COLORS.map((c) => (
+                            <button
+                              key={c.value}
+                              type="button"
+                              onClick={() => updatePersona(persona.id, { avatarBg: c.value })}
+                              className={`h-5 w-5 rounded-full ${c.value} ring-offset-2 ring-offset-zinc-950 transition ${
+                                persona.avatarBg === c.value ? "ring-2 ring-emerald-400" : ""
+                              }`}
+                              title={c.label}
+                            />
+                          ))}
+                        </div>
                       </div>
                     </div>
 

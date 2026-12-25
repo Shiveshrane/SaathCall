@@ -6,7 +6,7 @@ import {
   saveSosSession,
   saveWhatsAppReplyTarget,
 } from "@/lib/store";
-import type { FamilyContact, TelemetryPoint } from "@/lib/types";
+import type { FamilyContact, PrismScore, TelemetryPoint } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +18,8 @@ interface AlertNotifyBody {
   contacts?: FamilyContact[];
   appUrl?: string;
   isTest?: boolean;
+  urgency?: "NORMAL" | "HIGH";
+  prism?: PrismScore | null;
 }
 
 function getAppUrl(request: NextRequest, bodyUrl?: string): string {
@@ -40,6 +42,8 @@ function buildAlertText(params: {
   location: TelemetryPoint | null;
   appUrl: string;
   isTest?: boolean;
+  urgency?: "NORMAL" | "HIGH";
+  prism?: PrismScore | null;
 }): string {
   const trackUrl = `${params.appUrl}/family/${params.circleCode}`;
   if (params.isTest) {
@@ -61,11 +65,23 @@ function buildAlertText(params: {
     params.location && params.location.batteryPct !== null
       ? ` | Battery: ${params.location.batteryPct}%`
       : "";
+  const prismLine = params.prism
+    ? `\nSarvam Prism: Phrase ${Math.round(
+        params.prism.safePhraseTriggered * 100,
+      )}% | Distress ${Math.round(
+        params.prism.distressProbability * 100,
+      )}% | Urgency ${params.prism.urgencyLevel}/10`
+    : "";
+
+  const header =
+    params.urgency === "HIGH"
+      ? `URGENT SaathCall SOS — ${params.riderName} Needs Immediate Check!`
+      : `SaathCall Alert — Open and check for ${params.riderName}`;
 
   return [
-    `SaathCall Alert — Open and check for ${params.riderName}`,
+    header,
     `Live location is active. Do NOT call loudly or mention SOS.`,
-    `Status: ${params.triggerReason}${addressLine}${batteryLine}`,
+    `Status: ${params.triggerReason}${prismLine}${addressLine}${batteryLine}`,
     ``,
     `Open Live Map: ${trackUrl}`,
     `Google Maps Pin: ${mapsLine}`,
@@ -109,6 +125,8 @@ export async function POST(request: NextRequest) {
     location,
     appUrl,
     isTest,
+    urgency: body.urgency,
+    prism: body.prism,
   });
 
   const contacts = Array.isArray(body.contacts) ? body.contacts : [];

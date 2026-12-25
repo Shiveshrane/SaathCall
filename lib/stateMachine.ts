@@ -9,6 +9,7 @@ import { SIMULATED_CAB_ROUTE } from "@/lib/mockData";
 import type {
   AnomalyType,
   PersonaId,
+  PrismScore,
   RiderCircleConfig,
   TelemetryPoint,
 } from "@/lib/types";
@@ -17,6 +18,8 @@ export type TrackingMode = "idle" | "live-gps" | "simulated";
 
 export interface CovertSosState {
   isCovertSosLive: boolean;
+  isPrismEscalated: boolean;
+  latestPrism: PrismScore | null;
   trackingMode: TrackingMode;
   gpsStatus: string | null;
   lastLocation: TelemetryPoint | null;
@@ -31,6 +34,8 @@ export function useCovertSosController(
   activePersonaId: PersonaId,
 ) {
   const [isCovertSosLive, setIsCovertSosLive] = useState(false);
+  const [isPrismEscalated, setIsPrismEscalated] = useState(false);
+  const [latestPrism, setLatestPrism] = useState<PrismScore | null>(null);
   const [trackingMode, setTrackingMode] = useState<TrackingMode>("idle");
   const [gpsStatus, setGpsStatus] = useState<string | null>(null);
   const [lastLocation, setLastLocation] = useState<TelemetryPoint | null>(null);
@@ -47,12 +52,15 @@ export function useCovertSosController(
   configRef.current = config;
   const personaRef = useRef(activePersonaId);
   personaRef.current = activePersonaId;
+  const lastLocationRef = useRef<TelemetryPoint | null>(null);
+  lastLocationRef.current = lastLocation;
 
   const trackerRef = useRef<LocationTrackerHandle | null>(null);
   const simIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const simIndexRef = useRef(0);
   const sosStartedRef = useRef(false);
   const whatsappFiredRef = useRef(false);
+  const prismEscalatedFiredRef = useRef(false);
 
   const stopAllStreams = useCallback(() => {
     if (trackerRef.current) {
@@ -71,10 +79,14 @@ export function useCovertSosController(
     };
   }, [stopAllStreams]);
 
-  const fireWhatsAppOnce = useCallback(
-    async (reason: string, location: TelemetryPoint | null) => {
-      if (whatsappFiredRef.current) return;
-      whatsappFiredRef.current = true;
+  const fireAlertNotification = useCallback(
+    async (
+      reason: string,
+      location: TelemetryPoint | null,
+      options?: { urgency?: "NORMAL" | "HIGH"; prism?: PrismScore | null; force?: boolean },
+    ) => {
+      if (!options?.force && whatsappFiredRef.current) return;
+      if (!options?.force) whatsappFiredRef.current = true;
 
       const cfg = configRef.current;
       try {
@@ -87,6 +99,8 @@ export function useCovertSosController(
             triggerReason: reason,
             location,
             contacts: cfg.contacts,
+            urgency: options?.urgency || "NORMAL",
+            prism: options?.prism || null,
             appUrl:
               typeof window !== "undefined" ? window.location.origin : undefined,
           }),
@@ -110,6 +124,12 @@ export function useCovertSosController(
       }
     },
     [],
+  );
+
+  const fireWhatsAppOnce = useCallback(
+    (reason: string, location: TelemetryPoint | null) =>
+      fireAlertNotification(reason, location, { urgency: "NORMAL" }),
+    [fireAlertNotification],
   );
 
   const postStream = useCallback(
@@ -296,6 +316,83 @@ export function useCovertSosController(
   );
 
   /**
+   * Handles every Sarvam Prism + Sarvam 105B voice turn:
+   * - Streams live Prism confidence scores + concise transcript snippet to /family/[code]
+   * - If Prism triggers (safePhrase >= 0.70 || distress >= 0.75), executes Tier-2
+   *   High-Urgency Escalation + fires a 2nd urgent Telegram SOS alert!
+   */
+  const handleVoiceTurnAnalyzed = useCallback(
+    async (payload: {
+      transcript: string;
+      reply: string;
+      prism: PrismScore;
+      triggered: boolean;
+      matchedReason: string | null;
+    }) => {
+      setLatestPrism(payload.prism);
+      const cfg = configRef.current;
+
+      const snippet =
+        payload.transcript.length > 110
+          ? `${payload.transcript.slice(0, 107)}...`
+          : payload.transcript;
+
+      if (payload.triggered) {
+        setIsPrismEscalated(true);
+        if (!sosStartedRef.current) {
+          void activateLiveGpsSos(
+            payload.matchedReason || "Sarvam Prism covert escalation",
+          );
+        }
+
+        await postStream({
+          circleCode: cfg.circleCode,
+          action: "APPEND_EVENT",
+          prism: payload.prism,
+          prismEscalated: true,
+          triggerReason:
+            payload.matchedReason || "Sarvam Prism covert SOS triggered",
+          event: {
+            type: "SOS_TRIGGERED",
+            title: payload.matchedReason || "Sarvam Prism Escalation Triggered",
+            detail: `Heard: "${snippet}"`,
+            timestamp: payload.prism.timestamp,
+            prism: payload.prism,
+          },
+        });
+
+        // Tier-2 high-urgency Telegram SOS alert (fires once per session)
+        if (!prismEscalatedFiredRef.current) {
+          prismEscalatedFiredRef.current = true;
+          void fireAlertNotification(
+            payload.matchedReason || "Sarvam Prism detected catchphrase/distress",
+            lastLocationRef.current,
+            {
+              urgency: "HIGH",
+              prism: payload.prism,
+              force: true,
+            },
+          );
+        }
+      } else {
+        await postStream({
+          circleCode: cfg.circleCode,
+          action: "APPEND_EVENT",
+          prism: payload.prism,
+          event: {
+            type: "TRANSCRIPT",
+            title: "Call Check-in Scored by Sarvam Prism",
+            detail: `Heard: "${snippet}"`,
+            timestamp: payload.prism.timestamp,
+            prism: payload.prism,
+          },
+        });
+      }
+    },
+    [activateLiveGpsSos, fireAlertNotification, postStream],
+  );
+
+  /**
    * Terminates COVERT_SOS_LIVE after 4-digit Safe-End PIN verification.
    */
   const confirmSafeEndWithPin = useCallback(async () => {
@@ -303,7 +400,10 @@ export function useCovertSosController(
     stopAllStreams();
     sosStartedRef.current = false;
     whatsappFiredRef.current = false;
+    prismEscalatedFiredRef.current = false;
     setIsCovertSosLive(false);
+    setIsPrismEscalated(false);
+    setLatestPrism(null);
     setTrackingMode("idle");
     setGpsStatus(null);
     setSimStep(0);
@@ -322,7 +422,10 @@ export function useCovertSosController(
     stopAllStreams();
     sosStartedRef.current = false;
     whatsappFiredRef.current = false;
+    prismEscalatedFiredRef.current = false;
     setIsCovertSosLive(false);
+    setIsPrismEscalated(false);
+    setLatestPrism(null);
     setTrackingMode("idle");
     setGpsStatus(null);
     setLastLocation(null);
@@ -342,6 +445,8 @@ export function useCovertSosController(
   return {
     state: {
       isCovertSosLive,
+      isPrismEscalated,
+      latestPrism,
       trackingMode,
       gpsStatus,
       lastLocation,
@@ -352,6 +457,7 @@ export function useCovertSosController(
     } satisfies CovertSosState,
     activateLiveGpsSos,
     startSimulatedCabSos,
+    handleVoiceTurnAnalyzed,
     confirmSafeEndWithPin,
     resetSession,
   };

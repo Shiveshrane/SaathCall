@@ -73,6 +73,7 @@ export default function DisguiseAppShell({
   const {
     state: sosState,
     activateLiveGpsSos,
+    handleVoiceTurnAnalyzed,
     confirmSafeEndWithPin,
   } = useCovertSosController(config, activePersona.id);
 
@@ -192,8 +193,10 @@ export default function DisguiseAppShell({
   if (callStage === "ACTIVE") {
     return (
       <FakeCallScreen
+        riderName={config.riderName}
         persona={activePersona}
         isCovertSosLive={sosState.isCovertSosLive}
+        isPrismEscalated={sosState.isPrismEscalated}
         mockMode={config.mockMode}
         catchphrases={config.catchphrases}
         language={config.preferredLanguage}
@@ -201,10 +204,8 @@ export default function DisguiseAppShell({
         onPinSafeEnd={() => {
           void confirmSafeEndWithPin();
         }}
-        onSimulateCatchphrase={(reason) => {
-          void activateLiveGpsSos(
-            reason ?? `Covert trigger via ${meta.appName} shortcut`,
-          );
+        onVoiceTurnAnalyzed={(payload) => {
+          void handleVoiceTurnAnalyzed(payload);
         }}
         onEndCall={() => {
           setCallStage("NONE");

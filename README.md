@@ -29,10 +29,10 @@ SaathCall solves this by combining **realistic decoy calls**, a **harmless disgu
 
 ## Tech Stack
 
-- **Frontend / PWA:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, Android Web App Manifest
-- **On-Device Storage:** Browser `IndexedDB` (`lib/localDb.ts`) with `localStorage` fallback
-- **Live Map:** Leaflet + OpenStreetMap tiles
-- **Live Tracking Relay:** Ephemeral `/api/sos/stream` relay (local in-memory store by default, optional Upstash Redis TTL relay for cross-device live tracking)
+- **Frontend / PWA:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, Android Web App Manifest + separate installable Disguised Shortcut Apps (`/disguise/calculator`, `/disguise/notes`, `/disguise/journal`)
+- **Sarvam AI (4 Products):** `saaras:v4` (codemix STT), `sarvam-prism` (`/v2/systemone` covert catchphrase & distress brain), `sarvam-105b-conversations` (two-way Indic decoy persona + regional translation), and `bulbul:v4-flash` (decoy caller voice + regional family audio briefings)
+- **On-Device Privacy Database:** Browser `IndexedDB` (`lib/localDb.ts`) with `localStorage` fallback — contacts, catchphrases, personas, and Safe-End PIN never leave the user's phone
+- **Live Map & Instant Alerts:** Leaflet + OpenStreetMap + Nominatim street addresses, ephemeral Upstash Redis GPS relay (auto-expiring), and Telegram Bot instant alerts with interactive **Confirm Rider Safe** auto-stop button
 
 ## Running Locally
 

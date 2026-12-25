@@ -37,6 +37,7 @@ export const DEFAULT_PERSONAS: PersonaConfig[] = [
     phoneDisplay: "+91 98204 ••118",
     avatarBg: "bg-slate-700",
     language: "hi-IN",
+    voiceGender: "male",
     openingLine: "Haan beta, kahan tak pahunche? Main aur bhaiya niche hi khade hain.",
     covertReassuranceLine:
       "Theek hai beta, maine tumhara live location dekh liya aur cab number note kar liya hai. Main gate par hi hoon, call rakhna mat.",
@@ -48,6 +49,7 @@ export const DEFAULT_PERSONAS: PersonaConfig[] = [
     phoneDisplay: "+91 98192 ••406",
     avatarBg: "bg-zinc-700",
     language: "hi-IN",
+    voiceGender: "female",
     openingLine: "Hello beta, kitni der lagegi ghar aane mein? Dinner laga diya hai.",
     covertReassuranceLine:
       "Achha beta, koi baat nahi. Papa ko maine phone de diya hai, hum dono tumhari cab track kar rahe hain aur building ke bahar aa rahe hain.",
@@ -59,6 +61,7 @@ export const DEFAULT_PERSONAS: PersonaConfig[] = [
     phoneDisplay: "+91 97691 ••824",
     avatarBg: "bg-stone-700",
     language: "en-IN",
+    voiceGender: "female",
     openingLine: "Hey! Tu nikal gayi kya? Main aur Vikram just gate pe park kar rahe hain.",
     covertReassuranceLine:
       "Got it, sun—Vikram ne tera live pin open kar liya hai and cab details save ho gayi hain. Main line pe hi hoon jab tak tu andar nahi aati.",

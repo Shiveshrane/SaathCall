@@ -16,6 +16,7 @@ import {
   Play,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
   Square,
   UserRound,
   Users,
@@ -75,6 +76,7 @@ export default function RiderHomePage() {
     state: sosState,
     activateLiveGpsSos,
     startSimulatedCabSos,
+    handleVoiceTurnAnalyzed,
     confirmSafeEndWithPin,
     resetSession,
   } = useCovertSosController(config, activePersonaId);
@@ -198,8 +200,10 @@ export default function RiderHomePage() {
   if (screenMode === "ACTIVE_DECOY_CALL") {
     return (
       <FakeCallScreen
+        riderName={config.riderName}
         persona={activePersona}
         isCovertSosLive={sosState.isCovertSosLive}
+        isPrismEscalated={sosState.isPrismEscalated}
         mockMode={config.mockMode}
         catchphrases={config.catchphrases}
         language={config.preferredLanguage}
@@ -207,10 +211,8 @@ export default function RiderHomePage() {
         onPinSafeEnd={() => {
           void confirmSafeEndWithPin();
         }}
-        onSimulateCatchphrase={(reason) => {
-          void activateLiveGpsSos(
-            reason ?? "Catchphrase triggered during decoy call",
-          );
+        onVoiceTurnAnalyzed={(payload) => {
+          void handleVoiceTurnAnalyzed(payload);
         }}
         onEndCall={() => setScreenMode("IDLE_SETUP")}
       />
@@ -306,6 +308,52 @@ export default function RiderHomePage() {
         {/* TAB 1: HOME */}
         {activeTab === "home" && (
           <div className="space-y-4">
+            {/* 1-Tap Sarvam AI Engine Mode Toggle (Mock 0 Credits vs Live Sarvam AI) */}
+            <section className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-800/90 bg-zinc-950/90 px-3.5 py-2.5">
+              <div className="flex items-center gap-2.5">
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+                    config.mockMode
+                      ? "bg-emerald-500/15 text-emerald-400"
+                      : "bg-amber-500/15 text-amber-300"
+                  }`}
+                >
+                  <Sparkles className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-xs font-semibold text-zinc-100">
+                    {config.mockMode
+                      ? "Mock AI Mode (0 Credits)"
+                      : "Live Sarvam AI (8-Turn Cap)"}
+                  </p>
+                  <p className="text-[10px] text-zinc-500">
+                    {config.mockMode
+                      ? "Safe demo voice + simulated Prism"
+                      : "Saaras v4 • Prism • 105B • Bulbul v4"}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = { ...config, mockMode: !config.mockMode };
+                  setConfig(next);
+                  void handleSaveConfig(next);
+                }}
+                className={`h-6 w-11 shrink-0 rounded-full p-0.5 transition ${
+                  config.mockMode ? "bg-emerald-600" : "bg-amber-500"
+                }`}
+                aria-label="Toggle Live Sarvam AI"
+              >
+                <span
+                  className={`block h-5 w-5 rounded-full bg-white transition ${
+                    config.mockMode ? "translate-x-0" : "translate-x-5"
+                  }`}
+                />
+              </button>
+            </section>
+
             {/* Outside App Disguised Shortcut Hero Card */}
             <section className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
               <div className="flex items-center justify-between gap-2">

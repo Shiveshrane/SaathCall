@@ -3,9 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
+  Disc,
   Grid3x3,
   MicOff,
-  NotebookPen,
   Pause,
   PhoneOff,
   UserPlus,
@@ -13,18 +13,26 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import { startCatchphraseListener } from "@/lib/speechListener";
-import type { PersonaConfig, SupportedLanguage } from "@/lib/types";
+import VoiceCallEngine from "@/components/VoiceCallEngine";
+import type { PersonaConfig, PrismScore, SupportedLanguage } from "@/lib/types";
 
 interface FakeCallScreenProps {
+  riderName: string;
   persona: PersonaConfig;
   isCovertSosLive: boolean;
+  isPrismEscalated?: boolean;
   mockMode: boolean;
   catchphrases?: string[];
   language?: SupportedLanguage;
   safeEndPin?: string;
   onPinSafeEnd?: () => void;
-  onSimulateCatchphrase: (reason?: string) => void;
+  onVoiceTurnAnalyzed?: (payload: {
+    transcript: string;
+    reply: string;
+    prism: PrismScore;
+    triggered: boolean;
+    matchedReason: string | null;
+  }) => void;
   onEndCall: () => void;
 }
 
@@ -37,14 +45,16 @@ function formatDuration(totalSeconds: number): string {
 }
 
 export default function FakeCallScreen({
+  riderName,
   persona,
   isCovertSosLive,
+  isPrismEscalated = false,
   mockMode,
   catchphrases = [],
   language = "hi-IN",
   safeEndPin,
   onPinSafeEnd,
-  onSimulateCatchphrase,
+  onVoiceTurnAnalyzed,
   onEndCall,
 }: FakeCallScreenProps) {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -53,16 +63,16 @@ export default function FakeCallScreen({
   const [isHeld, setIsHeld] = useState(false);
   const [showKeypad, setShowKeypad] = useState(false);
   const [digits, setDigits] = useState("");
+  const [isCallerSpeaking, setIsCallerSpeaking] = useState(false);
+  const [manualSendSeq, setManualSendSeq] = useState(0);
+  const [simulatePrismSeq, setSimulatePrismSeq] = useState(0);
+
   const onEndCallRef = useRef(onEndCall);
   onEndCallRef.current = onEndCall;
-  const onTriggerRef = useRef(onSimulateCatchphrase);
-  onTriggerRef.current = onSimulateCatchphrase;
-  const catchphrasesRef = useRef(catchphrases);
-  catchphrasesRef.current = catchphrases;
-  const languageRef = useRef(language);
-  languageRef.current = language;
 
   useEffect(() => {
+    const prevTitle = document.title;
+    document.title = `Voice Call • ${persona.displayName}`;
     const timer = setInterval(() => {
       setElapsedSeconds((s) => s + 1);
     }, 1000);
@@ -70,25 +80,12 @@ export default function FakeCallScreen({
       if (e.key === "Escape") onEndCallRef.current();
     };
     window.addEventListener("keydown", onKeyDown);
-
-    // 0-credit local SpeechRecognition listening for any configured catchphrase
-    const listener =
-      catchphrasesRef.current.length > 0
-        ? startCatchphraseListener({
-            language: languageRef.current,
-            catchphrases: catchphrasesRef.current,
-            onMatch: (phrase) => {
-              onTriggerRef.current(`Catchphrase detected: "${phrase}"`);
-            },
-          })
-        : null;
-
     return () => {
+      document.title = prevTitle;
       clearInterval(timer);
       window.removeEventListener("keydown", onKeyDown);
-      listener?.stop();
     };
-  }, []);
+  }, [persona.displayName]);
 
   return (
     <div
@@ -98,6 +95,24 @@ export default function FakeCallScreen({
           "radial-gradient(circle at 50% 18%, #161d29 0%, #090b10 55%, #050608 100%)",
       }}
     >
+      {/* Headless Sarvam / Mock Voice Engine — zero AI labels on call UI */}
+      <VoiceCallEngine
+        riderName={riderName}
+        persona={persona}
+        catchphrases={catchphrases}
+        language={language}
+        mockMode={mockMode}
+        isMuted={isMuted}
+        isHeld={isHeld}
+        covertSosEscalated={isPrismEscalated}
+        manualSendSeq={manualSendSeq}
+        simulatePrismSeq={simulatePrismSeq}
+        onSpeakingChange={setIsCallerSpeaking}
+        onTurnAnalyzed={(payload) => {
+          onVoiceTurnAnalyzed?.(payload);
+        }}
+      />
+
       <div className="flex w-full max-w-md items-center justify-start">
         <button
           type="button"
@@ -110,26 +125,39 @@ export default function FakeCallScreen({
         </button>
       </div>
 
-      {/* Caller identity & timer */}
+      {/* Caller identity & timer — tapping avatar acts as discreet tap-to-send override */}
       <div className="flex flex-col items-center text-center">
-        <div
-          className={`flex h-20 w-20 items-center justify-center rounded-full ${persona.avatarBg} ring-1 ring-white/15`}
+        <button
+          type="button"
+          onClick={() => setManualSendSeq((n) => n + 1)}
+          className="relative flex h-24 w-24 items-center justify-center rounded-full focus:outline-none"
+          aria-label="Caller avatar"
         >
-          <UserRound className="h-9 w-9 text-zinc-100" />
-        </div>
-        <h1 className="mt-5 text-3xl font-semibold tracking-tight text-white">
+          {isCallerSpeaking && (
+            <span className="animate-ring-pulse absolute inset-0 rounded-full border border-white/25" />
+          )}
+          <span
+            className={`relative flex h-20 w-20 items-center justify-center rounded-full ${persona.avatarBg} ring-1 ring-white/15 transition ${
+              isCallerSpeaking ? "scale-[1.03]" : ""
+            }`}
+          >
+            <UserRound className="h-9 w-9 text-zinc-100" />
+          </span>
+        </button>
+
+        <h1 className="mt-4 text-3xl font-semibold tracking-tight text-white">
           {persona.displayName}
         </h1>
         <p className="mt-1 text-xs text-zinc-400">
           Mobile • {persona.phoneDisplay}
         </p>
 
-        {/* CRITICAL COVERT UX: only a subtle 6px dim-green dot next to timer */}
+        {/* CRITICAL COVERT UX: ONLY a subtle 6px dim-green dot next to timer */}
         <div className="mt-3 flex items-center gap-2">
           <span className="font-mono text-base tracking-wider text-zinc-300">
             {isHeld ? "On hold" : formatDuration(elapsedSeconds)}
           </span>
-          {isCovertSosLive && (
+          {(isCovertSosLive || isPrismEscalated) && (
             <span
               className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500/70"
               aria-hidden="true"
@@ -161,7 +189,6 @@ export default function FakeCallScreen({
                 type="button"
                 onClick={() => {
                   const next = (digits + key).slice(-12);
-                  // Secretly dialing <4-digit-PIN># stops live tracking quietly
                   if (
                     isCovertSosLive &&
                     safeEndPin &&
@@ -185,7 +212,7 @@ export default function FakeCallScreen({
             <button
               type="button"
               onClick={() => {
-                onSimulateCatchphrase();
+                setSimulatePrismSeq((n) => n + 1);
                 setShowKeypad(false);
               }}
               className="w-full rounded-lg border border-zinc-800/80 bg-zinc-950/80 py-2 text-[10px] font-medium tracking-wide text-zinc-500 transition hover:text-zinc-300"
@@ -220,7 +247,12 @@ export default function FakeCallScreen({
             active={isHeld}
             onClick={() => setIsHeld((v) => !v)}
           />
-          <CallButton icon={<NotebookPen className="h-5 w-5" />} label="Notes" disabled />
+          {/* Discreet tap-to-send override disguised as standard Android Record button */}
+          <CallButton
+            icon={<Disc className="h-5 w-5" />}
+            label="Record"
+            onClick={() => setManualSendSeq((n) => n + 1)}
+          />
         </div>
       )}
 
