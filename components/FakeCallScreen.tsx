@@ -103,6 +103,7 @@ export default function FakeCallScreen({
         language={language}
         mockMode={mockMode}
         isMuted={isMuted}
+        isSpeaker={isSpeaker}
         isHeld={isHeld}
         covertSosEscalated={isPrismEscalated}
         manualSendSeq={manualSendSeq}

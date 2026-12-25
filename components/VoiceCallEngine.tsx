@@ -21,6 +21,7 @@ interface VoiceCallEngineProps {
   language: SupportedLanguage;
   mockMode: boolean;
   isMuted: boolean;
+  isSpeaker: boolean;
   isHeld: boolean;
   covertSosEscalated: boolean;
   /** Incrementing this counter flushes current recording (Live) or runs next mock turn (Mock) */
@@ -40,6 +41,7 @@ interface VoiceCallEngineProps {
 function speakBrowserTts(
   text: string,
   lang: SupportedLanguage,
+  volume: number,
   onStart: () => void,
   onEnd: () => void,
 ): () => void {
@@ -53,6 +55,7 @@ function speakBrowserTts(
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = lang || "hi-IN";
     utter.rate = 0.98;
+    utter.volume = Math.max(0.05, Math.min(1, volume));
     utter.onstart = onStart;
     utter.onend = onEnd;
     utter.onerror = onEnd;
@@ -73,16 +76,27 @@ function speakBrowserTts(
 function playBase64Audio(
   base64: string,
   mimeType: string,
+  volume: number,
   onStart: () => void,
   onEnd: () => void,
+  onAudioRef?: (audio: HTMLAudioElement | null) => void,
 ): () => void {
   try {
     const audio = new Audio(`data:${mimeType};base64,${base64}`);
+    audio.volume = Math.max(0.05, Math.min(1, volume));
+    onAudioRef?.(audio);
     audio.onplay = onStart;
-    audio.onended = onEnd;
-    audio.onerror = onEnd;
+    audio.onended = () => {
+      onAudioRef?.(null);
+      onEnd();
+    };
+    audio.onerror = () => {
+      onAudioRef?.(null);
+      onEnd();
+    };
     onStart();
     audio.play().catch(() => {
+      onAudioRef?.(null);
       onEnd();
     });
     return () => {
@@ -92,8 +106,10 @@ function playBase64Audio(
       } catch {
         // ignore
       }
+      onAudioRef?.(null);
     };
   } catch {
+    onAudioRef?.(null);
     onEnd();
     return () => {};
   }
@@ -106,6 +122,7 @@ export default function VoiceCallEngine({
   language,
   mockMode,
   isMuted,
+  isSpeaker,
   isHeld,
   covertSosEscalated,
   manualSendSeq,
@@ -120,6 +137,7 @@ export default function VoiceCallEngine({
   const turnsRef = useRef<ChatTurn[]>([]);
   const mountedRef = useRef(true);
   const stopAudioRef = useRef<(() => void) | null>(null);
+  const activeAudioElRef = useRef<HTMLAudioElement | null>(null);
 
   // Live MediaRecorder + VAD refs
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -137,6 +155,7 @@ export default function VoiceCallEngine({
     language,
     mockMode,
     isMuted,
+    isSpeaker,
     isHeld,
     covertSosEscalated,
     onSpeakingChange,
@@ -149,17 +168,32 @@ export default function VoiceCallEngine({
     language,
     mockMode,
     isMuted,
+    isSpeaker,
     isHeld,
     covertSosEscalated,
     onSpeakingChange,
     onTurnAnalyzed,
   };
 
+  // Live-adjust volume immediately whenever user toggles Speaker ON/OFF
+  useEffect(() => {
+    if (activeAudioElRef.current) {
+      activeAudioElRef.current.volume = isSpeaker ? 1.0 : 0.22;
+    }
+  }, [isSpeaker]);
+
   const speakLine = useCallback(async (text: string) => {
     if (!mountedRef.current || !text.trim()) return;
     stopAudioRef.current?.();
-    const { mockMode: isMock, persona: p, language: lang, onSpeakingChange: setSpk } =
-      propsRef.current;
+    const {
+      mockMode: isMock,
+      persona: p,
+      language: lang,
+      isSpeaker: spkOn,
+      onSpeakingChange: setSpk,
+    } = propsRef.current;
+    // Ear-level quiet volume by default; full loudspeaker ONLY when Speaker is toggled ON
+    const targetVolume = spkOn ? 1.0 : 0.22;
 
     const finish = () => {
       isSpeakingRef.current = false;
@@ -190,8 +224,12 @@ export default function VoiceCallEngine({
             stopAudioRef.current = playBase64Audio(
               data.audioBase64,
               data.mimeType || "audio/mpeg",
+              targetVolume,
               start,
               finish,
+              (el) => {
+                activeAudioElRef.current = el;
+              },
             );
             return;
           }
@@ -201,7 +239,13 @@ export default function VoiceCallEngine({
       }
     }
 
-    stopAudioRef.current = speakBrowserTts(text, p.language || lang, start, finish);
+    stopAudioRef.current = speakBrowserTts(
+      text,
+      p.language || lang,
+      targetVolume,
+      start,
+      finish,
+    );
   }, []);
 
   const runMockTurn = useCallback(
