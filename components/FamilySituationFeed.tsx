@@ -344,8 +344,8 @@ export default function FamilySituationFeed({
           <div className="flex items-center justify-between gap-2">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
               {session.whatsappDispatched
-                ? "WhatsApp Alert Sent (Twilio)"
-                : "WhatsApp Alert Preview"}
+                ? "Instant SOS Alert Sent (Telegram)"
+                : "SOS Alert Preview"}
             </p>
             <a
               href={`https://wa.me/?text=${encodeURIComponent(session.whatsappPreviewText)}`}

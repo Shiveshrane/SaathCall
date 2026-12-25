@@ -148,6 +148,7 @@ function sanitizeConfig(
           name: c.name?.trim() || "",
           relation: c.relation?.trim() || "Family",
           whatsappNumber: c.whatsappNumber?.trim() || "",
+          telegramChatId: (c.telegramChatId || "").trim(),
           preferredLanguage: c.preferredLanguage || input.preferredLanguage || "hi-IN",
         }))
       : defaults.contacts,

@@ -51,6 +51,7 @@ export interface FamilyContact {
   name: string;
   relation: string;
   whatsappNumber: string;
+  telegramChatId?: string;
   preferredLanguage: SupportedLanguage;
 }
 

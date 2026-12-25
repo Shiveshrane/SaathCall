@@ -127,21 +127,20 @@ export default function FamilyCircleManager({
         }),
       });
       const data = (await res.json()) as {
-        mode?: "twilio" | "preview";
-        channel?: "sms" | "whatsapp" | "preview";
+        mode?: "telegram" | "preview";
+        channel?: "telegram" | "preview";
         dispatchedCount?: number;
         errors?: string[];
       };
-      if (data.mode === "twilio" && (data.dispatchedCount ?? 0) > 0) {
-        const label = data.channel === "sms" ? "SMS" : "WhatsApp";
+      if (data.mode === "telegram" && (data.dispatchedCount ?? 0) > 0) {
         setWaTestResult(
-          `Test ${label} alert sent to ${data.dispatchedCount} contact(s)!`,
+          `Test Telegram alert sent to ${data.dispatchedCount} chat(s)!`,
         );
       } else if (data.errors && data.errors.length > 0) {
-        setWaTestResult(`Twilio note: ${data.errors[0]}`);
+        setWaTestResult(`Alert note: ${data.errors[0]}`);
       } else {
         setWaTestResult(
-          "Preview mode — add TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN & TWILIO_SMS_FROM in Vercel to send real SMS alerts.",
+          "Preview mode — add TELEGRAM_BOT_TOKEN in Vercel + a family Telegram Chat ID to send instant Telegram alerts.",
         );
       }
     } catch {
@@ -427,15 +426,29 @@ export default function FamilyCircleManager({
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
               </div>
-              <input
-                type="tel"
-                value={contact.whatsappNumber}
-                onChange={(e) =>
-                  updateContact(contact.id, { whatsappNumber: e.target.value })
-                }
-                placeholder="WhatsApp / Phone (+91...)"
-                className="mt-2 w-full rounded-lg border border-zinc-800 bg-black/40 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
-              />
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <input
+                  type="tel"
+                  value={contact.whatsappNumber}
+                  onChange={(e) =>
+                    updateContact(contact.id, { whatsappNumber: e.target.value })
+                  }
+                  placeholder="Phone / WhatsApp (+91...)"
+                  className="w-full rounded-lg border border-zinc-800 bg-black/40 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
+                />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={contact.telegramChatId || ""}
+                  onChange={(e) =>
+                    updateContact(contact.id, {
+                      telegramChatId: e.target.value.replace(/[^\d-]/g, ""),
+                    })
+                  }
+                  placeholder="Telegram Chat ID (from /start)"
+                  className="w-full rounded-lg border border-zinc-800 bg-black/40 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
+                />
+              </div>
             </div>
           ))}
         </div>

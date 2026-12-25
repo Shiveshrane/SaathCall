@@ -96,10 +96,12 @@ export function useCovertSosController(
           return;
         }
         const data = (await res.json()) as {
-          mode: "twilio" | "preview";
+          mode: "telegram" | "twilio" | "preview";
           waMeLinks?: Array<{ name: string; relation: string; url: string }>;
         };
-        setWhatsappStatus(data.mode === "twilio" ? "sent" : "preview");
+        setWhatsappStatus(
+          data.mode === "telegram" || data.mode === "twilio" ? "sent" : "preview",
+        );
         if (Array.isArray(data.waMeLinks)) {
           setWaMeLinks(data.waMeLinks);
         }

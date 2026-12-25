@@ -33,13 +33,6 @@ function getAppUrl(request: NextRequest, bodyUrl?: string): string {
   return "http://localhost:3000";
 }
 
-function normalizeE164(raw: string): string | null {
-  const digits = raw.replace(/[^\d+]/g, "");
-  const normalized = digits.startsWith("+") ? digits : digits ? `+${digits}` : "";
-  if (normalized.length < 10) return null;
-  return normalized;
-}
-
 function buildAlertText(params: {
   riderName: string;
   circleCode: string;
@@ -52,7 +45,8 @@ function buildAlertText(params: {
   if (params.isTest) {
     return [
       `SaathCall Test Alert — Connected!`,
-      `You will receive covert live tracking alerts for ${params.riderName} here.`,
+      `This chat will receive instant covert safety alerts for ${params.riderName}.`,
+      ``,
       `Live Map: ${trackUrl}`,
     ].join("\n");
   }
@@ -70,19 +64,19 @@ function buildAlertText(params: {
 
   return [
     `SaathCall Alert — Open and check for ${params.riderName}`,
-    `Live location active. Do NOT call loudly or mention SOS.`,
+    `Live location is active. Do NOT call loudly or mention SOS.`,
     `Status: ${params.triggerReason}${addressLine}${batteryLine}`,
-    `Live Map: ${trackUrl}`,
-    `Maps Pin: ${mapsLine}`,
-    `Reply SAFE to stop live tracking.`,
+    ``,
+    `Open Live Map: ${trackUrl}`,
+    `Google Maps Pin: ${mapsLine}`,
   ].join("\n");
 }
 
 /**
- * Fires automated family SOS alerts via Twilio SMS (primary — 100 free trial SMS,
- * full custom text & clickable live map URL) or Twilio WhatsApp (when ContentSid is set).
- * Falls back to rich preview + 1-tap wa.me links when Twilio keys are unset.
- * Privacy rule: raw contact phone numbers are NEVER stored in Redis.
+ * Fires automated family SOS alerts via Telegram Bot API (100% free, instant push,
+ * interactive "Confirm Rider Safe" button, custom text & clickable live map URL).
+ * Also keeps rich alert preview + 1-tap wa.me links as fallback.
+ * Privacy rule: raw contact phone numbers and Telegram IDs are NEVER stored in Redis.
  */
 export async function POST(request: NextRequest) {
   let body: AlertNotifyBody;
@@ -104,6 +98,9 @@ export async function POST(request: NextRequest) {
   const appUrl = getAppUrl(request, body.appUrl);
   const isTest = Boolean(body.isTest);
   const trackUrl = `${appUrl}/family/${circleCode}`;
+  const mapsUrl = location
+    ? `https://www.google.com/maps?q=${location.lat.toFixed(5)},${location.lng.toFixed(5)}`
+    : null;
 
   const previewText = buildAlertText({
     riderName,
@@ -127,147 +124,112 @@ export async function POST(request: NextRequest) {
     })
     .filter((item): item is { name: string; relation: string; url: string } => item !== null);
 
-  const accountSid = process.env.TWILIO_ACCOUNT_SID?.trim();
-  const authToken = process.env.TWILIO_AUTH_TOKEN?.trim();
-  const smsFrom = process.env.TWILIO_SMS_FROM?.trim();
-  const whatsappFrom =
-    process.env.TWILIO_WHATSAPP_FROM?.trim() || "whatsapp:+17372508034";
-  const whatsappContentSid = process.env.TWILIO_WHATSAPP_CONTENT_SID?.trim();
+  const telegramToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  const defaultTelegramChatId = process.env.TELEGRAM_DEFAULT_CHAT_ID?.trim();
 
-  let mode: "twilio" | "preview" = "preview";
-  let channel: "sms" | "whatsapp" | "preview" = "preview";
+  // Collect unique Telegram chat IDs from on-device contacts + optional default env chat ID
+  const chatIdSet = new Set<string>();
+  for (const c of contacts) {
+    const cid = (c.telegramChatId || "").trim();
+    if (/^-?\d{5,20}$/.test(cid)) {
+      chatIdSet.add(cid);
+    }
+  }
+  if (defaultTelegramChatId && /^-?\d{5,20}$/.test(defaultTelegramChatId)) {
+    chatIdSet.add(defaultTelegramChatId);
+  }
+  const targetChatIds = Array.from(chatIdSet);
+
+  let mode: "telegram" | "preview" = "preview";
+  let channel: "telegram" | "preview" = "preview";
   let dispatchedCount = 0;
   const errors: string[] = [];
 
-  if (accountSid && authToken && contacts.length > 0) {
-    const endpoint = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(
-      accountSid,
-    )}/Messages.json`;
-    const authHeader = `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString(
-      "base64",
-    )}`;
+  if (telegramToken && targetChatIds.length > 0) {
+    mode = "telegram";
+    channel = "telegram";
+    const tgEndpoint = `https://api.telegram.org/bot${telegramToken}/sendMessage`;
 
-    if (smsFrom) {
-      // Primary production-grade channel: Twilio SMS (full custom text + live URL)
-      mode = "twilio";
-      channel = "sms";
-      await Promise.all(
-        contacts.map(async (contact) => {
-          const to = normalizeE164(contact.whatsappNumber || "");
-          if (!to) return;
-          try {
-            const form = new URLSearchParams({
-              From: smsFrom,
-              To: to,
-              Body: previewText,
-            });
-            const res = await fetch(endpoint, {
-              method: "POST",
-              headers: {
-                Authorization: authHeader,
-                "Content-Type": "application/x-www-form-urlencoded",
-              },
-              body: form.toString(),
-            });
-            if (res.ok) {
-              dispatchedCount += 1;
-              await saveWhatsAppReplyTarget(hashWhatsAppAddress(to), circleCode);
-            } else {
-              const errJson = (await res.json().catch(() => ({}))) as {
-                message?: string;
-              };
-              errors.push(
-                `${contact.relation || contact.name || "Contact"}: ${
-                  errJson.message || `HTTP ${res.status}`
-                }`,
-              );
-            }
-          } catch (err) {
-            errors.push(
-              `${contact.relation || "Contact"}: ${
-                err instanceof Error ? err.message : "Network error"
-              }`,
-            );
-          }
-        }),
-      );
-    } else if (whatsappContentSid) {
-      mode = "twilio";
-      channel = "whatsapp";
-      await Promise.all(
-        contacts.map(async (contact) => {
-          const e164 = normalizeE164(contact.whatsappNumber || "");
-          if (!e164) return;
-          const to = `whatsapp:${e164}`;
-          try {
-            const form = new URLSearchParams({
-              From: whatsappFrom,
-              To: to,
-              ContentSid: whatsappContentSid,
-              ContentVariables: JSON.stringify({
-                "1": `${riderName} — ${trackUrl}`,
-                "2": isTest
-                  ? "SaathCall Test Connected"
-                  : location?.address || triggerReason,
-              }),
-            });
-            const res = await fetch(endpoint, {
-              method: "POST",
-              headers: {
-                Authorization: authHeader,
-                "Content-Type": "application/x-www-form-urlencoded",
-              },
-              body: form.toString(),
-            });
-            if (res.ok) {
-              dispatchedCount += 1;
-              await saveWhatsAppReplyTarget(hashWhatsAppAddress(to), circleCode);
-            } else {
-              const errJson = (await res.json().catch(() => ({}))) as {
-                message?: string;
-              };
-              errors.push(
-                `${contact.relation || contact.name || "Contact"}: ${
-                  errJson.message || `HTTP ${res.status}`
-                }`,
-              );
-            }
-          } catch (err) {
-            errors.push(
-              `${contact.relation || "Contact"}: ${
-                err instanceof Error ? err.message : "Network error"
-              }`,
-            );
-          }
-        }),
-      );
-    } else {
-      errors.push(
-        "Add TWILIO_SMS_FROM (your free Twilio phone number) in Vercel Environment Variables and Redeploy.",
-      );
+    const inlineKeyboard: Array<
+      Array<{ text: string; url?: string; callback_data?: string }>
+    > = [[{ text: "Open Live Moving Map", url: trackUrl }]];
+
+    if (mapsUrl) {
+      inlineKeyboard.push([{ text: "Open Google Maps Pin", url: mapsUrl }]);
     }
+    if (!isTest) {
+      inlineKeyboard.push([
+        {
+          text: "Confirm Rider Safe (Stop GPS)",
+          callback_data: `safe:${circleCode}`,
+        },
+      ]);
+    }
+
+    await Promise.all(
+      targetChatIds.map(async (chatId) => {
+        try {
+          const res = await fetch(tgEndpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              chat_id: chatId,
+              text: previewText,
+              disable_web_page_preview: false,
+              reply_markup: {
+                inline_keyboard: inlineKeyboard,
+              },
+            }),
+          });
+          const data = (await res.json().catch(() => ({}))) as {
+            ok?: boolean;
+            description?: string;
+          };
+          if (res.ok && data.ok) {
+            dispatchedCount += 1;
+            await saveWhatsAppReplyTarget(
+              hashWhatsAppAddress(`tg:${chatId}`),
+              circleCode,
+            );
+          } else {
+            errors.push(
+              `Telegram (${chatId}): ${data.description || `HTTP ${res.status}`}`,
+            );
+          }
+        } catch (err) {
+          errors.push(
+            `Telegram (${chatId}): ${
+              err instanceof Error ? err.message : "Network error"
+            }`,
+          );
+        }
+      }),
+    );
+  } else if (telegramToken && targetChatIds.length === 0) {
+    errors.push(
+      "Add a Telegram Chat ID on a family member (or set TELEGRAM_DEFAULT_CHAT_ID in Vercel).",
+    );
   }
 
   if (!isTest) {
     const { session } = await getSosSession(circleCode);
     if (session) {
       const now = new Date().toISOString();
-      const channelLabel = channel === "sms" ? "SMS" : "WhatsApp";
       const updated = {
         ...session,
-        whatsappDispatched: mode === "twilio" && dispatchedCount > 0,
+        whatsappDispatched: mode === "telegram" && dispatchedCount > 0,
         whatsappPreviewText: previewText,
         timeline: [
           {
             id: `evt-alert-${Date.now()}`,
             type: "WHATSAPP_ALERT" as const,
             title:
-              mode === "twilio" && dispatchedCount > 0
-                ? `${channelLabel} SOS Alert Sent (${dispatchedCount} contact${dispatchedCount > 1 ? "s" : ""})`
+              mode === "telegram" && dispatchedCount > 0
+                ? `Telegram SOS Alert Sent (${dispatchedCount} chat${dispatchedCount > 1 ? "s" : ""})`
                 : "SOS Alert Ready (Preview Mode)",
             detail:
-              mode === "twilio" && dispatchedCount > 0
-                ? `Automated ${channelLabel} alert with live map link delivered.`
+              mode === "telegram" && dispatchedCount > 0
+                ? "Instant push alert with Live Map & Confirm Safe button delivered."
                 : errors[0] || "Alert preview generated on dashboard.",
             timestamp: now,
           },
