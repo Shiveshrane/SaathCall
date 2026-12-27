@@ -4,7 +4,7 @@
 
 - **Live Demo:** https://saath-call.vercel.app
 - **Family Live Tracker Example:** https://saath-call.vercel.app/family/ananya-9482
-- **Hackathon Track:** `06 · Call Family More`
+- **Hackathon Tracks:** `06 · Call Family More` & `Open Initiative / Open Track`
 
 > **Credit Protection Notice:** The public Vercel deployment defaults to **Mock AI Mode (0 credits)** so anyone can test the full UX freely. Flip the 1-tap toggle on the Home screen to switch into **Live Sarvam AI** (90-second cap for live Voice Agents, 8-turn cap for clip fallback).
 
