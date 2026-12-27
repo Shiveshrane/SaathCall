@@ -23,6 +23,7 @@ import {
   createDefaultCircleConfig,
 } from "@/lib/mockData";
 import { useCovertSosController } from "@/lib/stateMachine";
+import { preloadVoiceAgentResources } from "@/lib/voiceAgentPreload";
 import type {
   DisguiseAppId,
   PersonaConfig,
@@ -79,6 +80,7 @@ export default function DisguiseAppShell({
 
   useEffect(() => {
     let active = true;
+    preloadVoiceAgentResources();
     loadLocalCircleConfig().then(({ config: loadedCfg }) => {
       if (!active) return;
       setConfig(loadedCfg);

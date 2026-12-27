@@ -36,6 +36,10 @@ import {
   createDefaultCircleConfig,
 } from "@/lib/mockData";
 import { useCovertSosController } from "@/lib/stateMachine";
+import {
+  getPreloadedVoiceAgentConfig,
+  preloadVoiceAgentResources,
+} from "@/lib/voiceAgentPreload";
 import type {
   AppScreenMode,
   PersonaConfig,
@@ -79,9 +83,9 @@ export default function RiderHomePage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/voice-agent/config", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { enabled?: boolean } | null) => {
+    preloadVoiceAgentResources();
+    getPreloadedVoiceAgentConfig()
+      .then((data) => {
         if (!cancelled && data?.enabled) {
           setVoiceAgentEnabled(true);
         }

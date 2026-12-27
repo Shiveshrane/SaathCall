@@ -38,6 +38,14 @@ async function handleProxy(
   req: NextRequest,
   context: { params: Promise<{ path: string[] }> },
 ) {
+  // Zero-cost Vercel serverless warmup ping (never contacts Sarvam upstream)
+  if (req.nextUrl.searchParams.get("warm") === "1") {
+    return new NextResponse(null, {
+      status: 204,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+
   const { apiKey, orgId, workspaceId, appId } = getConfiguredAgent();
   if (!apiKey || !orgId || !workspaceId || !appId) {
     return NextResponse.json(

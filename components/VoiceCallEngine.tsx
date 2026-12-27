@@ -6,6 +6,11 @@ import type {
   BrowserAudioInterface as SarvamBrowserAudioInterface,
   InteractionConfig as SarvamInteractionConfig,
 } from "@sarvam/voice-agents-sdk/browser";
+import {
+  getPreloadedVoiceAgentConfig,
+  getPreloadedVoiceAgentSdk,
+  type VoiceAgentConfigResponse,
+} from "@/lib/voiceAgentPreload";
 import type {
   ChatTurn,
   PersonaConfig,
@@ -21,12 +26,25 @@ const MAX_CLIP_MS = 8000;
 const MIN_SPEECH_MS = 600;
 const MIN_RMS_FLOOR = 0.028;
 
-interface VoiceAgentConfigResponse {
-  enabled: boolean;
-  orgId?: string;
-  workspaceId?: string;
-  appId?: string;
-  version?: number;
+/**
+ * Keeps the Voice Agent's initial_bot_message ultra-short (2-4 words) so Sarvam
+ * streams the first "Hello" as fast as possible (~1-2s instead of waiting to
+ * synthesize a long multi-clause sentence).
+ */
+function buildFastOpeningGreeting(
+  openingLine: string,
+  language: SupportedLanguage,
+): string {
+  const clean = openingLine.trim();
+  if (!clean) {
+    return language === "en-IN" ? "Hey, hello?" : "Hello beta?";
+  }
+  if (clean.length <= 28) return clean;
+  const firstClause = clean.split(/[?,.!]/)[0]?.trim();
+  if (firstClause && firstClause.length >= 4 && firstClause.length <= 28) {
+    return `${firstClause}?`;
+  }
+  return language === "en-IN" ? "Hey, hello?" : "Hello beta?";
 }
 
 type LiveEngineMode = "resolving" | "voice-agent" | "clip-fallback";
@@ -767,16 +785,12 @@ export default function VoiceCallEngine({
 
     const bootVoiceAgentOrFallback = async () => {
       setLiveEngineMode("resolving");
-      propsRef.current.onStatusChange?.("agent: checking config...");
+      propsRef.current.onStatusChange?.("agent: connecting...");
 
+      // Uses preloaded config + preloaded SDK chunk when warmed on Home/Disguise mount (0ms wait)
       let cfg: VoiceAgentConfigResponse | null = null;
       try {
-        const res = await fetch("/api/voice-agent/config", {
-          cache: "no-store",
-        });
-        if (res.ok) {
-          cfg = (await res.json()) as VoiceAgentConfigResponse;
-        }
+        cfg = await getPreloadedVoiceAgentConfig();
       } catch {
         // Fall through to clip mode
       }
@@ -790,8 +804,7 @@ export default function VoiceCallEngine({
       }
 
       try {
-        propsRef.current.onStatusChange?.("agent: connecting...");
-        const sdk = await import("@sarvam/voice-agents-sdk/browser");
+        const sdk = await getPreloadedVoiceAgentSdk();
         if (cancelled) return;
 
         const {
@@ -815,6 +828,9 @@ export default function VoiceCallEngine({
         });
         agentAudioRef.current = audioInterface;
 
+        const agentLang = p.language || lang;
+        const fastGreeting = buildFastOpeningGreeting(p.openingLine, agentLang);
+
         const agent = new sdk.ConversationAgent({
           apiKey: "",
           baseUrl: "/api/voice-agent/",
@@ -834,8 +850,8 @@ export default function VoiceCallEngine({
               relation: p.relationLabel,
               reassurance_line: p.covertReassuranceLine,
             },
-            initial_language_name: mapLanguageToSarvamName(p.language || lang),
-            initial_bot_message: p.openingLine,
+            initial_language_name: mapLanguageToSarvamName(agentLang),
+            initial_bot_message: fastGreeting,
           },
           audioInterface,
           stateCallback: (nextState) => {

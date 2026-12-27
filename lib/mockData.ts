@@ -38,9 +38,9 @@ export const DEFAULT_PERSONAS: PersonaConfig[] = [
     avatarBg: "bg-slate-700",
     language: "hi-IN",
     voiceGender: "male",
-    openingLine: "Haan beta, kahan tak pahunche? Main aur bhaiya niche hi khade hain.",
+    openingLine: "Hello beta?",
     covertReassuranceLine:
-      "Theek hai beta, maine tumhara live location dekh liya aur cab number note kar liya hai. Main gate par hi hoon, call rakhna mat.",
+      "Haan beta, koi baat nahi, aaram se aao. Main aur bhaiya bahar gate par hi khade hain, phone mat rakhna.",
   },
   {
     id: "maa",
@@ -50,9 +50,9 @@ export const DEFAULT_PERSONAS: PersonaConfig[] = [
     avatarBg: "bg-zinc-700",
     language: "hi-IN",
     voiceGender: "female",
-    openingLine: "Hello beta, kitni der lagegi ghar aane mein? Dinner laga diya hai.",
+    openingLine: "Hello beta?",
     covertReassuranceLine:
-      "Achha beta, koi baat nahi. Papa ko maine phone de diya hai, hum dono tumhari cab track kar rahe hain aur building ke bahar aa rahe hain.",
+      "Achha beta, koi baat nahi. Khana garam hai, main aur papa bahar hi wait kar rahe hain, baat karte raho.",
   },
   {
     id: "didi",
@@ -62,9 +62,9 @@ export const DEFAULT_PERSONAS: PersonaConfig[] = [
     avatarBg: "bg-stone-700",
     language: "en-IN",
     voiceGender: "female",
-    openingLine: "Hey! Tu nikal gayi kya? Main aur Vikram just gate pe park kar rahe hain.",
+    openingLine: "Hey, hello?",
     covertReassuranceLine:
-      "Got it, sun—Vikram ne tera live pin open kar liya hai and cab details save ho gayi hain. Main line pe hi hoon jab tak tu andar nahi aati.",
+      "Haan sun, no rush, main aur Vikram niche gate pe hi khade hain. Call pe hi reh jab tak tu andar nahi aati.",
   },
 ];
 

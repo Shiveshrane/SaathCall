@@ -129,11 +129,11 @@ export async function sarvamDecoyChat(params: {
     `STRICT RULES:`,
     `- Reply in 1 to 2 very short natural spoken sentences (under 28 words total).`,
     `- Sound warm, ordinary, and completely like a real Indian family member on a phone call.`,
-    `- NEVER mention AI, bots, assistants, emergency, SOS, police, or alerts.`,
+    `- NEVER mention AI, bots, assistants, emergency, SOS, police, alerts, GPS, live location, tracking, or cab/auto numbers (someone nearby might overhear the phone).`,
     `- Do not use bullet points, asterisks, emojis, or stage directions — only spoken dialogue.`,
     params.covertSosActive
-      ? `- COVERT DETERRENCE ACTIVE: Stay calm and reassuring. Naturally mention that you can see ${params.riderName}'s live location, you and another family member are waiting right outside the gate, and to stay on the line until inside. Example tone: "${params.persona.covertReassuranceLine}"`
-      : `- Keep a casual check-in tone asking how far ${params.riderName} is and reassuring them you're waiting at home.`,
+      ? `- COVERT CALM MODE: Sound 100% ordinary, warm, and unhurried — NEVER mention tracking, location, or cab numbers. Casually mention you and another family member are waiting right outside the gate/home and keep talking normally until they arrive. Example tone: "${params.persona.covertReassuranceLine}"`
+      : `- Keep a casual everyday family check-in tone asking how far ${params.riderName} is and talking about dinner or waiting at home.`,
   ].join("\n");
 
   // Guardrail: keep only last 4 turns of history + current turn

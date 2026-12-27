@@ -88,6 +88,24 @@ function normalizeCatchphrases(
   return items;
 }
 
+const SAFE_NATURAL_REASSURANCE =
+  "Haan beta, koi baat nahi, aaram se aao. Main aur bhaiya bahar gate par hi khade hain, phone mat rakhna.";
+
+const UNSAFE_OVERHEAR_RE =
+  /live location|cab number|cab track|live pin|cab details|cab plate|track kar/i;
+
+function sanitizeReassuranceLine(
+  raw: string | undefined,
+  personaId: string | undefined,
+): string {
+  const trimmed = (raw || "").trim();
+  const preset = DEFAULT_PERSONAS.find((p) => p.id === personaId);
+  if (!trimmed || UNSAFE_OVERHEAR_RE.test(trimmed)) {
+    return preset?.covertReassuranceLine ?? SAFE_NATURAL_REASSURANCE;
+  }
+  return trimmed;
+}
+
 function normalizePersonas(list: unknown): PersonaConfig[] {
   if (!Array.isArray(list) || list.length === 0) {
     return DEFAULT_PERSONAS.map((p) => ({ ...p }));
@@ -97,8 +115,9 @@ function normalizePersonas(list: unknown): PersonaConfig[] {
     const obj = (list[idx] ?? {}) as Partial<PersonaConfig>;
     const displayName = (obj.displayName || "").trim();
     if (!displayName) continue;
+    const id = obj.id?.trim() || `persona-${idx + 1}`;
     cleaned.push({
-      id: obj.id?.trim() || `persona-${idx + 1}`,
+      id,
       displayName: displayName.slice(0, 32),
       relationLabel: (obj.relationLabel || "Family").trim().slice(0, 24),
       phoneDisplay: (obj.phoneDisplay || "+91 98200 ••000").trim().slice(0, 24),
@@ -111,11 +130,11 @@ function normalizePersonas(list: unknown): PersonaConfig[] {
             ? "male"
             : "female",
       openingLine:
-        (obj.openingLine || "").trim() ||
-        `Hello, kahan tak pahunche? Main gate par hi wait kar raha hoon.`,
-      covertReassuranceLine:
-        (obj.covertReassuranceLine || "").trim() ||
-        `Theek hai, maine live location aur cab number note kar liya hai. Line par hi rehna.`,
+        (obj.openingLine || "").trim() || `Hello beta?`,
+      covertReassuranceLine: sanitizeReassuranceLine(
+        obj.covertReassuranceLine,
+        id,
+      ),
     });
   }
 

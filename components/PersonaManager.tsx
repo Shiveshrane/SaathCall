@@ -54,9 +54,9 @@ export default function PersonaManager({
       avatarBg: "bg-sky-800",
       language: config.preferredLanguage,
       voiceGender: "male",
-      openingLine: "Haan bol, kahan tak pahunchi? Main bahar hi wait kar raha hoon.",
+      openingLine: "Hello? Kahan tak pahunche?",
       covertReassuranceLine:
-        "Theek hai, maine live location aur cab plate note kar li hai. Line pe reh.",
+        "Haan, koi baat nahi, main bahar gate par hi khada hoon. Line pe reh jab tak tu andar nahi aati.",
     };
     const next = { ...config, personas: [...config.personas, newPersona] };
     onChange(next);
