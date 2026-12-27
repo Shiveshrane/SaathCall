@@ -205,7 +205,6 @@ export default function RiderHomePage() {
   const activePersona = getPersonaById(activePersonaId);
   const shortcutMeta = DISGUISE_APPS[config.disguiseShortcut.appId];
   const shortcutPersona = getPersonaById(config.disguiseShortcut.defaultPersonaId);
-  const primaryWaLink = sosState.waMeLinks[0] ?? null;
 
   if (screenMode === "DISGUISED_OR_ARMED") {
     return (
@@ -289,12 +288,14 @@ export default function RiderHomePage() {
           </div>
 
           <a
-            href={`/family/${config.circleCode}`}
+            href={`/family/${sosState.activeSessionCode || config.circleCode}`}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/90 px-3 py-1.5 text-[11px] font-medium text-zinc-200 transition hover:border-emerald-500/40 hover:text-emerald-300"
           >
-            Family Map
+            {sosState.activeSessionCode?.startsWith("trip-")
+              ? "Live Trip Map"
+              : "Family Map"}
             <ExternalLink className="h-3 w-3" />
           </a>
         </header>
@@ -313,6 +314,11 @@ export default function RiderHomePage() {
                     ? sosState.gpsStatus || "Streaming real GPS every 4s"
                     : `Demo cab active (${sosState.simStep}/${SIMULATED_CAB_ROUTE.length})`}
                 </p>
+                {sosState.activeSessionCode?.startsWith("trip-") && (
+                  <p className="mt-0.5 truncate font-mono text-[10px] text-emerald-400/90">
+                    One-time link: /family/{sosState.activeSessionCode}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -324,14 +330,14 @@ export default function RiderHomePage() {
               >
                 I&apos;m Safe — Stop Tracking (PIN)
               </button>
-              {primaryWaLink && sosState.whatsappStatus === "preview" && (
+              {sosState.activeSessionCode && (
                 <a
-                  href={primaryWaLink.url}
+                  href={`/family/${sosState.activeSessionCode}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center rounded-xl border border-emerald-500/30 bg-zinc-900 px-3 py-2 text-[11px] font-medium text-emerald-300 hover:bg-zinc-800"
                 >
-                  WhatsApp ↗
+                  Map ↗
                 </a>
               )}
             </div>

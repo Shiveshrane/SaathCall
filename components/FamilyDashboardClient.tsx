@@ -293,7 +293,9 @@ export default function FamilyDashboardClient({
                   SaathCall Family Tracker
                 </h1>
                 <p className="text-[11px] text-zinc-500">
-                  Read-only live safety pipe • Code:{" "}
+                  {circleCode.startsWith("trip-")
+                    ? "One-time trip link (auto-deletes 10 min after Safe-End) • "
+                    : "Read-only live safety pipe • Code: "}
                   <span className="font-mono text-zinc-300">{circleCode}</span>
                 </p>
               </div>

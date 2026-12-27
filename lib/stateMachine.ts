@@ -21,6 +21,8 @@ export interface CovertSosState {
   isCovertSosLive: boolean;
   isPrismEscalated: boolean;
   latestPrism: PrismScore | null;
+  /** Unique one-time trip code for the currently active live session (expires 10m after Safe-End) */
+  activeSessionCode: string | null;
   trackingMode: TrackingMode;
   gpsStatus: string | null;
   lastLocation: TelemetryPoint | null;
@@ -28,6 +30,28 @@ export interface CovertSosState {
   whatsappStatus: "idle" | "sent" | "preview" | "error";
   waMeLinks: Array<{ name: string; relation: string; url: string }>;
   isBusy: boolean;
+}
+
+/**
+ * Generates an unguessable one-time per-trip map code (e.g. "trip-k7m2p9x4q8").
+ * Every real call/trip gets its own isolated link with zero history from past trips,
+ * and auto-deletes from Redis 10 minutes after Safe-End.
+ */
+function generateOneTimeTripCode(): string {
+  const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+  let token = "";
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+    const bytes = new Uint8Array(10);
+    crypto.getRandomValues(bytes);
+    for (let i = 0; i < bytes.length; i += 1) {
+      token += alphabet[bytes[i] % alphabet.length];
+    }
+  } else {
+    for (let i = 0; i < 10; i += 1) {
+      token += alphabet[Math.floor(Math.random() * alphabet.length)];
+    }
+  }
+  return `trip-${token}`;
 }
 
 export function useCovertSosController(
@@ -38,6 +62,7 @@ export function useCovertSosController(
   const [isCovertSosLive, setIsCovertSosLive] = useState(false);
   const [isPrismEscalated, setIsPrismEscalated] = useState(false);
   const [latestPrism, setLatestPrism] = useState<PrismScore | null>(null);
+  const [activeSessionCode, setActiveSessionCode] = useState<string | null>(null);
   const [trackingMode, setTrackingMode] = useState<TrackingMode>("idle");
   const [gpsStatus, setGpsStatus] = useState<string | null>(null);
   const [lastLocation, setLastLocation] = useState<TelemetryPoint | null>(null);
@@ -63,8 +88,12 @@ export function useCovertSosController(
   const simIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const simIndexRef = useRef(0);
   const sosStartedRef = useRef(false);
+  const activeSessionCodeRef = useRef<string | null>(null);
   const whatsappFiredRef = useRef(false);
   const prismEscalatedFiredRef = useRef(false);
+
+  const getCurrentCode = () =>
+    activeSessionCodeRef.current || configRef.current.circleCode;
 
   const stopAllStreams = useCallback(() => {
     if (trackerRef.current) {
@@ -93,12 +122,13 @@ export function useCovertSosController(
       if (!options?.force) whatsappFiredRef.current = true;
 
       const cfg = configRef.current;
+      const sessionCode = getCurrentCode();
       try {
         const res = await fetch("/api/notify/whatsapp", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            circleCode: cfg.circleCode,
+            circleCode: sessionCode,
             riderName: cfg.riderName,
             triggerReason: reason,
             location,
@@ -159,8 +189,12 @@ export function useCovertSosController(
         ) {
           stopAllStreams();
           sosStartedRef.current = false;
+          activeSessionCodeRef.current = null;
           whatsappFiredRef.current = false;
+          prismEscalatedFiredRef.current = false;
+          setActiveSessionCode(null);
           setIsCovertSosLive(false);
+          setIsPrismEscalated(false);
           setTrackingMode("idle");
           setGpsStatus("Confirmed safe by family — GPS stopped.");
         }
@@ -190,6 +224,20 @@ export function useCovertSosController(
         simIntervalRef.current = null;
       }
 
+      // Generate a brand-new ONE-TIME trip link for every new live session!
+      // Only this trip's GPS, transcripts & Prism scores live at this link,
+      // and it auto-deletes 10 minutes after Safe-End.
+      let sessionCode = activeSessionCodeRef.current;
+      if (!alreadyLive || !sessionCode || !sessionCode.startsWith("trip-")) {
+        sessionCode = generateOneTimeTripCode();
+        activeSessionCodeRef.current = sessionCode;
+        setActiveSessionCode(sessionCode);
+        whatsappFiredRef.current = false;
+        prismEscalatedFiredRef.current = false;
+        setIsPrismEscalated(false);
+        setLatestPrism(null);
+      }
+
       if (!alreadyLive) {
         const scanned = activeRideRef.current;
         const cabLabel = scanned
@@ -203,7 +251,7 @@ export function useCovertSosController(
           : "";
         // Fire without blocking geolocation start so GPS locks immediately
         void postStream({
-          circleCode: cfg.circleCode,
+          circleCode: sessionCode,
           action: "START_SOS",
           triggerReason,
           activePersona: personaRef.current,
@@ -234,7 +282,7 @@ export function useCovertSosController(
           }
 
           void postStream({
-            circleCode: configRef.current.circleCode,
+            circleCode: getCurrentCode(),
             action: "LOCATION_UPDATE",
             status: "COVERT_SOS_LIVE",
             activePersona: personaRef.current,
@@ -279,6 +327,8 @@ export function useCovertSosController(
     (triggerReason = "Simulated Covert SOS + Moving Cab") => {
       stopAllStreams();
       sosStartedRef.current = true;
+      activeSessionCodeRef.current = configRef.current.circleCode;
+      setActiveSessionCode(configRef.current.circleCode);
       setIsCovertSosLive(true);
       setTrackingMode("simulated");
       setGpsStatus("Demo Simulator (Mumbai route)");
@@ -346,7 +396,7 @@ export function useCovertSosController(
       matchedReason: string | null;
     }) => {
       setLatestPrism(payload.prism);
-      const cfg = configRef.current;
+      const sessionCode = getCurrentCode();
 
       const snippet =
         payload.transcript.length > 110
@@ -362,7 +412,7 @@ export function useCovertSosController(
         }
 
         await postStream({
-          circleCode: cfg.circleCode,
+          circleCode: activeSessionCodeRef.current || sessionCode,
           action: "APPEND_EVENT",
           prism: payload.prism,
           prismEscalated: true,
@@ -392,7 +442,7 @@ export function useCovertSosController(
         }
       } else {
         await postStream({
-          circleCode: cfg.circleCode,
+          circleCode: activeSessionCodeRef.current || sessionCode,
           action: "APPEND_EVENT",
           prism: payload.prism,
           event: {
@@ -412,11 +462,14 @@ export function useCovertSosController(
    * Terminates COVERT_SOS_LIVE after 4-digit Safe-End PIN verification.
    */
   const confirmSafeEndWithPin = useCallback(async () => {
+    const codeToEnd = getCurrentCode();
     setIsBusy(true);
     stopAllStreams();
     sosStartedRef.current = false;
+    activeSessionCodeRef.current = null;
     whatsappFiredRef.current = false;
     prismEscalatedFiredRef.current = false;
+    setActiveSessionCode(null);
     setIsCovertSosLive(false);
     setIsPrismEscalated(false);
     setLatestPrism(null);
@@ -425,7 +478,7 @@ export function useCovertSosController(
     setSimStep(0);
 
     await postStream({
-      circleCode: configRef.current.circleCode,
+      circleCode: codeToEnd,
       action: "SAFE_END",
       event: {
         detail: "I am safe — SOS cancelled with 4-digit Safe-End PIN.",
@@ -435,10 +488,13 @@ export function useCovertSosController(
   }, [postStream, stopAllStreams]);
 
   const resetSession = useCallback(async () => {
+    const codeToReset = getCurrentCode();
     stopAllStreams();
     sosStartedRef.current = false;
+    activeSessionCodeRef.current = null;
     whatsappFiredRef.current = false;
     prismEscalatedFiredRef.current = false;
+    setActiveSessionCode(null);
     setIsCovertSosLive(false);
     setIsPrismEscalated(false);
     setLatestPrism(null);
@@ -450,7 +506,7 @@ export function useCovertSosController(
     setWaMeLinks([]);
 
     await postStream({
-      circleCode: configRef.current.circleCode,
+      circleCode: codeToReset,
       action: "RESET",
       riderSnapshot: {
         riderName: configRef.current.riderName,
@@ -537,6 +593,7 @@ export function useCovertSosController(
       isCovertSosLive,
       isPrismEscalated,
       latestPrism,
+      activeSessionCode,
       trackingMode,
       gpsStatus,
       lastLocation,

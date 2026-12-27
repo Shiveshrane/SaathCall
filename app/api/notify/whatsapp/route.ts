@@ -103,8 +103,11 @@ function buildAlertParts(params: {
     `Status: ${params.triggerReason}${rideLine}${prismLine}${addressLine}${batteryLine}`,
   ].join("\n");
 
+  const isOneTimeLink = params.circleCode.startsWith("trip-");
   const linksBlock = [
-    `Open Live Map: ${trackUrl}`,
+    isOneTimeLink
+      ? `One-Time Live Map (This Trip Only — Auto-Deletes After Safe-End): ${trackUrl}`
+      : `Open Live Map: ${trackUrl}`,
     `Google Maps Pin: ${mapsLine}`,
   ].join("\n");
 

@@ -726,8 +726,9 @@ export default function FamilySituationFeed({
 
         {timeline.length === 0 ? (
           <p className="mt-3 text-xs text-zinc-500">
-            No events recorded yet. Start a simulated cab route or activate SOS
-            from the rider phone.
+            {circleCode.startsWith("trip-")
+              ? "This one-time trip link has either expired (auto-deleted 10 minutes after Safe-End) or is still receiving its first GPS ping. Past trip history is never reused on new links."
+              : "No events recorded yet. Start a simulated cab route or activate SOS from the rider phone."}
           </p>
         ) : (
           <ol className="mt-3 space-y-2.5">
