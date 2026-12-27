@@ -197,11 +197,12 @@ export default function FakeCallScreen({
                 type="button"
                 onClick={() => {
                   const next = (digits + key).slice(-12);
+                  const cleanPin = (safeEndPin || "").trim();
                   if (
                     isCovertSosLive &&
-                    safeEndPin &&
+                    cleanPin.length === 4 &&
                     onPinSafeEnd &&
-                    next.endsWith(`${safeEndPin}#`)
+                    (next.endsWith(cleanPin) || next.endsWith(`${cleanPin}#`))
                   ) {
                     setDigits("");
                     setShowKeypad(false);

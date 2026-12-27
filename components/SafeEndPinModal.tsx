@@ -24,24 +24,24 @@ export default function SafeEndPinModal({
 
   if (!open) return null;
 
-  const handleDigit = async (digit: string) => {
+  const handleDigit = (digit: string) => {
     if (submitting) return;
     setError(null);
     if (entered.length >= 4) return;
     const next = entered + digit;
     setEntered(next);
 
+    const targetPin = (expectedPin || "2580").trim();
     if (next.length === 4) {
-      if (next === expectedPin) {
+      if (next === targetPin) {
         setSubmitting(true);
-        try {
-          await onConfirmSafe();
-          setEntered("");
-          setError(null);
-          onClose();
-        } finally {
-          setSubmitting(false);
-        }
+        // Fire safe-end immediately (stops GPS synchronously) and close modal right away
+        // without blocking on the Upstash network round-trip.
+        void Promise.resolve(onConfirmSafe()).catch(() => {});
+        setEntered("");
+        setError(null);
+        setSubmitting(false);
+        onClose();
       } else {
         setError("Incorrect 4-digit Safe-End PIN. Tracking remains active.");
         setTimeout(() => setEntered(""), 320);
