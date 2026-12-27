@@ -43,6 +43,7 @@ import { useCovertSosController } from "@/lib/stateMachine";
 import {
   getPreloadedVoiceAgentConfig,
   preloadVoiceAgentResources,
+  primeCallStartOnGesture,
 } from "@/lib/voiceAgentPreload";
 import type {
   AppScreenMode,
@@ -174,6 +175,7 @@ export default function RiderHomePage() {
 
   const triggerCallNow = (personaId: PersonaId) => {
     clearRingTimer();
+    primeCallStartOnGesture(configRef.current.mockMode);
     setActivePersonaId(personaId);
     setScreenMode("ACTIVE_DECOY_CALL");
     void activateLiveGpsSos("Decoy call started — live GPS active");
@@ -219,6 +221,7 @@ export default function RiderHomePage() {
       <IncomingCallScreen
         persona={activePersona}
         onAccept={() => {
+          primeCallStartOnGesture(configRef.current.mockMode);
           setScreenMode("ACTIVE_DECOY_CALL");
           void activateLiveGpsSos("Decoy call picked up — live GPS active");
         }}

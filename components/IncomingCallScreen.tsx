@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { ArrowLeft, Phone, PhoneOff, UserRound } from "lucide-react";
+import { prefetchVoiceAgentSignedUrl } from "@/lib/voiceAgentPreload";
 import type { PersonaConfig } from "@/lib/types";
 
 interface IncomingCallScreenProps {
@@ -74,6 +75,8 @@ export default function IncomingCallScreen({
 
     playChime();
     pulseVibrate();
+    // Prefetch signed WS URL while phone is ringing (0 credits until accepted)
+    prefetchVoiceAgentSignedUrl();
     ringIntervalRef.current = setInterval(playChime, 2400);
     vibIntervalRef.current = setInterval(pulseVibrate, 2400);
 

@@ -8,31 +8,41 @@ export interface VoiceAgentConfigResponse {
   version?: number;
 }
 
+export interface PrefetchedSignedUrl {
+  url: string;
+  reference_id: string;
+  fetchedAt: number;
+}
+
 type VoiceAgentSdkModule = typeof import("@sarvam/voice-agents-sdk/browser");
 
 let cachedConfigPromise: Promise<VoiceAgentConfigResponse | null> | null = null;
 let cachedSdkPromise: Promise<VoiceAgentSdkModule> | null = null;
 let proxyWarmed = false;
 
-/**
- * Fetches and caches /api/voice-agent/config (0 Sarvam credits).
- * Calling this on Home / Disguise mount removes ~300-500ms of call-pickup latency.
- */
+// Single-use prefetched signed WebSocket URL (valid briefly, zero billing until WS connects)
+let prefetchedUrlPromise: Promise<PrefetchedSignedUrl | null> | null = null;
+let prefetchedUrlData: PrefetchedSignedUrl | null = null;
+
+// Pre-unlocked audio playback context + mic stream acquired inside the user tap gesture
+let primedPlaybackCtx: AudioContext | null = null;
+let primedMicPromise: Promise<MediaStream | null> | null = null;
+
+const SIGNED_URL_MAX_AGE_MS = 25_000;
+
 export function getPreloadedVoiceAgentConfig(): Promise<VoiceAgentConfigResponse | null> {
   if (!cachedConfigPromise) {
     cachedConfigPromise = fetch("/api/voice-agent/config", {
       cache: "no-store",
     })
-      .then((res) => (res.ok ? (res.json() as Promise<VoiceAgentConfigResponse>) : null))
+      .then((res) =>
+        res.ok ? (res.json() as Promise<VoiceAgentConfigResponse>) : null,
+      )
       .catch(() => null);
   }
   return cachedConfigPromise;
 }
 
-/**
- * Preloads the @sarvam/voice-agents-sdk/browser JS chunk in the background (0 credits).
- * Removes ~400-800ms of dynamic import + parse delay when the call connects.
- */
 export function getPreloadedVoiceAgentSdk(): Promise<VoiceAgentSdkModule> {
   if (!cachedSdkPromise) {
     cachedSdkPromise = import("@sarvam/voice-agents-sdk/browser");
@@ -40,12 +50,6 @@ export function getPreloadedVoiceAgentSdk(): Promise<VoiceAgentSdkModule> {
   return cachedSdkPromise;
 }
 
-/**
- * Warms up:
- * 1) /api/voice-agent/config cache
- * 2) @sarvam/voice-agents-sdk/browser chunk
- * 3) Vercel serverless instance for /api/voice-agent/[...path] (?warm=1, zero upstream call / 0 credits)
- */
 export function preloadVoiceAgentResources(): void {
   if (typeof window === "undefined") return;
   void getPreloadedVoiceAgentConfig().then((cfg) => {
@@ -56,4 +60,128 @@ export function preloadVoiceAgentResources(): void {
       fetch("/api/voice-agent/warmup?warm=1", { cache: "no-store" }).catch(() => {});
     }
   });
+}
+
+/**
+ * Prefetches a single-use signed WebSocket URL (0 credits — Sarvam only bills once
+ * a WebSocket actually connects). Ideal to call when IncomingCallScreen starts ringing
+ * or immediately on Call Now tap so HTTP round-trip (~1-1.5s) finishes in parallel.
+ */
+export function prefetchVoiceAgentSignedUrl(): void {
+  if (typeof window === "undefined") return;
+  if (
+    prefetchedUrlData &&
+    Date.now() - prefetchedUrlData.fetchedAt < SIGNED_URL_MAX_AGE_MS
+  ) {
+    return;
+  }
+  if (prefetchedUrlPromise) return;
+
+  prefetchedUrlPromise = (async () => {
+    try {
+      const cfg = await getPreloadedVoiceAgentConfig();
+      if (!cfg?.enabled || !cfg.orgId || !cfg.workspaceId || !cfg.appId) {
+        return null;
+      }
+      let reqUrl = `/api/voice-agent/orgs/${encodeURIComponent(
+        cfg.orgId,
+      )}/workspaces/${encodeURIComponent(
+        cfg.workspaceId,
+      )}/apps/${encodeURIComponent(cfg.appId)}/url?interaction_type=call`;
+      if (cfg.version !== undefined) {
+        reqUrl += `&version=${encodeURIComponent(String(cfg.version))}`;
+      }
+      const res = await fetch(reqUrl, { method: "GET", cache: "no-store" });
+      if (!res.ok) return null;
+      const data = (await res.json()) as { url?: string; reference_id?: string };
+      if (!data.url || !data.reference_id) return null;
+      const item: PrefetchedSignedUrl = {
+        url: data.url,
+        reference_id: data.reference_id,
+        fetchedAt: Date.now(),
+      };
+      prefetchedUrlData = item;
+      return item;
+    } catch {
+      return null;
+    } finally {
+      prefetchedUrlPromise = null;
+    }
+  })();
+}
+
+/**
+ * Consumes a fresh single-use prefetched signed URL (waiting briefly if in-flight).
+ */
+export async function consumePrefetchedSignedUrl(): Promise<PrefetchedSignedUrl | null> {
+  if (prefetchedUrlPromise) {
+    await prefetchedUrlPromise.catch(() => null);
+  }
+  const item = prefetchedUrlData;
+  prefetchedUrlData = null;
+  if (!item || Date.now() - item.fetchedAt >= SIGNED_URL_MAX_AGE_MS) {
+    return null;
+  }
+  return item;
+}
+
+/**
+ * MUST be called synchronously inside the Call Now / Accept click handler!
+ * 1) Creates & resumes playback AudioContext INSIDE the user gesture (prevents Android
+ *    Chrome from suspending & dropping the agent's initial "Hello" audio!)
+ * 2) Starts getUserMedia in parallel with the signed URL / WebSocket handshake
+ * 3) Kicks off signed URL prefetch immediately
+ */
+export function primeCallStartOnGesture(mockMode: boolean): void {
+  if (typeof window === "undefined" || mockMode) return;
+
+  prefetchVoiceAgentSignedUrl();
+
+  // 1. Unlock AudioContext synchronously inside click gesture
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext })
+        .webkitAudioContext;
+    if (AudioCtx) {
+      if (!primedPlaybackCtx || primedPlaybackCtx.state === "closed") {
+        primedPlaybackCtx = new AudioCtx();
+      }
+      if (primedPlaybackCtx.state === "suspended") {
+        primedPlaybackCtx.resume().catch(() => {});
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  // 2. Start mic acquisition in parallel (skip sampleRate: 16000 constraint that triggers slow Android retries)
+  if (!primedMicPromise && navigator.mediaDevices?.getUserMedia) {
+    primedMicPromise = navigator.mediaDevices
+      .getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      })
+      .catch(() =>
+        navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => null),
+      );
+  }
+}
+
+export function consumePrimedPlaybackContext(): AudioContext | null {
+  const ctx = primedPlaybackCtx;
+  primedPlaybackCtx = null;
+  if (ctx && ctx.state === "closed") return null;
+  return ctx;
+}
+
+export async function consumePrimedMicStream(): Promise<MediaStream | null> {
+  const p = primedMicPromise;
+  primedMicPromise = null;
+  if (!p) return null;
+  return p.catch(() => null);
 }

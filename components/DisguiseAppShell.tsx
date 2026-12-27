@@ -23,7 +23,10 @@ import {
   createDefaultCircleConfig,
 } from "@/lib/mockData";
 import { useCovertSosController } from "@/lib/stateMachine";
-import { preloadVoiceAgentResources } from "@/lib/voiceAgentPreload";
+import {
+  preloadVoiceAgentResources,
+  primeCallStartOnGesture,
+} from "@/lib/voiceAgentPreload";
 import type {
   DisguiseAppId,
   PersonaConfig,
@@ -127,6 +130,7 @@ export default function DisguiseAppShell({
     if (timerRef.current) clearTimeout(timerRef.current);
     const timing = configRef.current.disguiseShortcut.triggerTiming;
     if (timing === "instant") {
+      primeCallStartOnGesture(configRef.current.mockMode);
       setCallStage("ACTIVE");
       void activateLiveGpsSos(
         `Decoy call started via ${meta.appName} — live GPS active`,
@@ -179,6 +183,7 @@ export default function DisguiseAppShell({
       <IncomingCallScreen
         persona={activePersona}
         onAccept={() => {
+          primeCallStartOnGesture(configRef.current.mockMode);
           setCallStage("ACTIVE");
           void activateLiveGpsSos(
             `Decoy call picked up via ${meta.appName} — live GPS active`,

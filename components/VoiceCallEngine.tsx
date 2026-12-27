@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   ConversationAgent as SarvamConversationAgent,
-  BrowserAudioInterface as SarvamBrowserAudioInterface,
   InteractionConfig as SarvamInteractionConfig,
 } from "@sarvam/voice-agents-sdk/browser";
+import { FastBrowserAudioInterface } from "@/lib/fastVoiceAudio";
 import {
+  consumePrefetchedSignedUrl,
   getPreloadedVoiceAgentConfig,
   getPreloadedVoiceAgentSdk,
   type VoiceAgentConfigResponse,
@@ -249,7 +250,7 @@ export default function VoiceCallEngine({
 
   // Voice Agent SDK refs
   const agentRef = useRef<SarvamConversationAgent | null>(null);
-  const agentAudioRef = useRef<SarvamBrowserAudioInterface | null>(null);
+  const agentAudioRef = useRef<FastBrowserAudioInterface | null>(null);
   const lastBotReplyRef = useRef<string>("");
   const lastUserTranscriptRef = useRef<{ text: string; at: number }>({
     text: "",
@@ -815,7 +816,7 @@ export default function VoiceCallEngine({
           isHeld: held,
         } = propsRef.current;
 
-        const audioInterface = new sdk.BrowserAudioInterface(16000, {
+        const audioInterface = new FastBrowserAudioInterface(16000, {
           outputGain: held ? 0.0 : spkOn ? 1.0 : 0.25,
           outputLevelCallback: (level) => {
             if (!mountedRef.current) return;
@@ -830,6 +831,7 @@ export default function VoiceCallEngine({
 
         const agentLang = p.language || lang;
         const fastGreeting = buildFastOpeningGreeting(p.openingLine, agentLang);
+        const timingMetrics = { urlMs: -1, wsMs: -1, audioMs: -1 };
 
         const agent = new sdk.ConversationAgent({
           apiKey: "",
@@ -854,16 +856,39 @@ export default function VoiceCallEngine({
             initial_bot_message: fastGreeting,
           },
           audioInterface,
+          telemetryCallback: (evt) => {
+            if (!mountedRef.current) return;
+            const props = (evt.properties || {}) as Record<string, unknown>;
+            if (evt.name === "signed_url_received" && typeof props.durationMs === "number") {
+              timingMetrics.urlMs = Math.round(props.durationMs);
+            } else if (evt.name === "ws_connected" && typeof props.durationMs === "number") {
+              timingMetrics.wsMs = Math.round(props.durationMs);
+            } else if (
+              evt.name === "first_audio_packet_received" &&
+              typeof props.latencyMs === "number"
+            ) {
+              timingMetrics.audioMs = Math.round(props.latencyMs);
+              propsRef.current.onStatusChange?.(
+                `agent: live (url:${timingMetrics.urlMs}ms ws:${timingMetrics.wsMs}ms 1st:${timingMetrics.audioMs}ms)`,
+              );
+            }
+          },
           stateCallback: (nextState) => {
             if (!mountedRef.current) return;
             if (nextState === sdk.AgentState.SPEAKING) {
               isSpeakingRef.current = true;
               propsRef.current.onSpeakingChange(true);
-              propsRef.current.onStatusChange?.("agent: speaking (live ws)");
+              if (timingMetrics.audioMs < 0) {
+                propsRef.current.onStatusChange?.("agent: speaking (live ws)");
+              }
             } else if (nextState === sdk.AgentState.LISTENING) {
               isSpeakingRef.current = false;
               propsRef.current.onSpeakingChange(false);
-              propsRef.current.onStatusChange?.("agent: live (sub-second)");
+              propsRef.current.onStatusChange?.(
+                timingMetrics.audioMs >= 0
+                  ? `agent: live (1st:${timingMetrics.audioMs}ms)`
+                  : "agent: live (sub-second)",
+              );
             } else if (nextState === sdk.AgentState.ERROR) {
               isSpeakingRef.current = false;
               propsRef.current.onSpeakingChange(false);
@@ -892,6 +917,36 @@ export default function VoiceCallEngine({
             propsRef.current.onSpeakingChange(false);
           },
         });
+
+        // If we already prefetched a fresh signed URL during IncomingCallScreen / tap gesture,
+        // skip the redundant 1-1.5s HTTP round-trip!
+        const innerAgent = (
+          agent as unknown as {
+            agent?: {
+              getSignedUrl?: () => Promise<{ signedUrl: string; referenceId: string }>;
+              addUserIdentifierParamsToString?: (u: string) => string;
+              modifySignedUrlString?: (u: string) => string;
+            };
+          }
+        ).agent;
+        if (
+          innerAgent &&
+          typeof innerAgent.getSignedUrl === "function" &&
+          typeof innerAgent.addUserIdentifierParamsToString === "function" &&
+          typeof innerAgent.modifySignedUrlString === "function"
+        ) {
+          const origGetSignedUrl = innerAgent.getSignedUrl.bind(innerAgent);
+          innerAgent.getSignedUrl = async () => {
+            const prefetched = await consumePrefetchedSignedUrl();
+            if (prefetched) {
+              timingMetrics.urlMs = 0;
+              let signedUrl = innerAgent.addUserIdentifierParamsToString!(prefetched.url);
+              signedUrl = innerAgent.modifySignedUrlString!(signedUrl);
+              return { signedUrl, referenceId: prefetched.reference_id };
+            }
+            return origGetSignedUrl();
+          };
+        }
 
         activeAgent = agent;
         agentRef.current = agent;
