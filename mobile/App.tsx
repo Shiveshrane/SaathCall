@@ -1,0 +1,383 @@
+import { Ionicons } from "@expo/vector-icons";
+import { StatusBar } from "expo-status-bar";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import SafeEndPinModal from "./src/components/SafeEndPinModal";
+import { createDefaultMobileConfig } from "./src/constants/defaults";
+import ActiveCallScreen from "./src/screens/ActiveCallScreen";
+import CalculatorDisguiseScreen from "./src/screens/CalculatorDisguiseScreen";
+import FamilyTab from "./src/screens/FamilyTab";
+import HomeTab from "./src/screens/HomeTab";
+import IncomingCallScreen from "./src/screens/IncomingCallScreen";
+import PersonasTab from "./src/screens/PersonasTab";
+import {
+  generateOneTimeTripCode,
+  reportPrismTurn,
+  startTripTracking,
+  stopTripTracking,
+} from "./src/services/locationService";
+import { isExpoGoRuntime } from "./src/services/voiceEngine";
+import { loadDeviceConfig, saveDeviceConfig } from "./src/storage/deviceVault";
+import type {
+  AppScreen,
+  MainTab,
+  MobileAppConfig,
+  PersonaConfig,
+  TelemetryPoint,
+  TurnAnalysisPayload,
+} from "./src/types";
+
+export default function App() {
+  const [config, setConfig] = useState<MobileAppConfig>(() =>
+    createDefaultMobileConfig(),
+  );
+  const [ready, setReady] = useState(false);
+  const [screen, setScreen] = useState<AppScreen>("MAIN_TABS");
+  const [activeTab, setActiveTab] = useState<MainTab>("home");
+  const [activePersona, setActivePersona] = useState<PersonaConfig>(
+    () => createDefaultMobileConfig().personas[0],
+  );
+
+  // Live Safety Trip state (strictly null in Bailout mode!)
+  const [isCovertSosLive, setIsCovertSosLive] = useState(false);
+  const [isPrismEscalated, setIsPrismEscalated] = useState(false);
+  const [activeTripCode, setActiveTripCode] = useState<string | null>(null);
+  const [gpsStatus, setGpsStatus] = useState<string | null>(null);
+  const [armedHint, setArmedHint] = useState<string | null>(null);
+  const [pinModalOpen, setPinModalOpen] = useState(false);
+
+  const ringTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastLocRef = useRef<TelemetryPoint | null>(null);
+  const activeTripRef = useRef<string | null>(null);
+  const configRef = useRef(config);
+  configRef.current = config;
+
+  useEffect(() => {
+    void loadDeviceConfig().then((loaded) => {
+      setConfig(loaded);
+      const initial =
+        loaded.personas.find((p) => p.id === loaded.defaultPersonaId) ??
+        loaded.personas[0];
+      setActivePersona(initial);
+      if (loaded.launchAsCalculator) {
+        setScreen("CALCULATOR");
+      }
+      setReady(true);
+    });
+    return () => {
+      if (ringTimerRef.current) clearTimeout(ringTimerRef.current);
+    };
+  }, []);
+
+  const persistConfig = async (next: MobileAppConfig) => {
+    setConfig(next);
+    const saved = await saveDeviceConfig(next);
+    setConfig(saved);
+  };
+
+  const patchConfig = (patch: Partial<MobileAppConfig>) => {
+    const next = { ...configRef.current, ...patch };
+    setConfig(next);
+    void saveDeviceConfig(next);
+  };
+
+  const clearRingTimer = () => {
+    if (ringTimerRef.current) {
+      clearTimeout(ringTimerRef.current);
+      ringTimerRef.current = null;
+    }
+    setArmedHint(null);
+  };
+
+  const beginSafetyTripIfNeeded = (persona: PersonaConfig, reason: string) => {
+    const cfg = configRef.current;
+    if (cfg.callMode === "bailout") return;
+    if (activeTripRef.current) return;
+
+    const tripCode = generateOneTimeTripCode();
+    activeTripRef.current = tripCode;
+    setActiveTripCode(tripCode);
+    setIsCovertSosLive(true);
+    setIsPrismEscalated(false);
+
+    void startTripTracking({
+      tripCode,
+      riderName: cfg.riderName,
+      activePersona: persona.id,
+      triggerReason: reason,
+      contacts: cfg.contacts,
+      mockMode: cfg.mockMode,
+      onUpdate: (pt) => {
+        lastLocRef.current = pt;
+      },
+      onStatus: setGpsStatus,
+      onRemoteSafeEnd: () => {
+        activeTripRef.current = null;
+        setActiveTripCode(null);
+        setIsCovertSosLive(false);
+        setIsPrismEscalated(false);
+        setGpsStatus("Confirmed safe by family — GPS stopped.");
+      },
+    });
+  };
+
+  const handleCallNow = (persona: PersonaConfig) => {
+    clearRingTimer();
+    setActivePersona(persona);
+    setScreen("ACTIVE_CALL");
+    beginSafetyTripIfNeeded(
+      persona,
+      `Decoy call started (${persona.displayName}) — live GPS active`,
+    );
+  };
+
+  const handleRingRandom = (persona: PersonaConfig) => {
+    clearRingTimer();
+    setActivePersona(persona);
+    const delayMs = 1000 + Math.floor(Math.random() * 9000);
+    setArmedHint(`${persona.displayName} ringing (1–10s)`);
+    ringTimerRef.current = setTimeout(() => {
+      setArmedHint(null);
+      setScreen("INCOMING_CALL");
+    }, delayMs);
+  };
+
+  const handleConfirmSafeEnd = () => {
+    const code = activeTripRef.current;
+    activeTripRef.current = null;
+    lastLocRef.current = null;
+    setActiveTripCode(null);
+    setIsCovertSosLive(false);
+    setIsPrismEscalated(false);
+    setGpsStatus(null);
+    void stopTripTracking({ tripCode: code });
+  };
+
+  const handleVoiceTurnAnalyzed = (payload: TurnAnalysisPayload) => {
+    if (configRef.current.callMode === "bailout") return;
+    const code = activeTripRef.current;
+    if (!code) return;
+    if (payload.triggered) setIsPrismEscalated(true);
+    void reportPrismTurn({
+      tripCode: code,
+      riderName: configRef.current.riderName,
+      contacts: configRef.current.contacts,
+      mockMode: configRef.current.mockMode,
+      lastLocation: lastLocRef.current,
+      payload,
+    });
+  };
+
+  if (!ready) {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.loading}>
+          <StatusBar style="light" />
+          <ActivityIndicator size="large" color="#34d399" />
+          <Text style={styles.loadingText}>Opening on-device vault...</Text>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
+
+  return (
+    <SafeAreaProvider>
+      <StatusBar style="light" />
+      {screen === "CALCULATOR" ? (
+        <CalculatorDisguiseScreen
+          failToOpenEnabled={config.failToOpenEnabled}
+          safeEndPin={config.safeEndPin}
+          isCovertSosLive={isCovertSosLive}
+          onTriggerDecoyCall={() => {
+            const target =
+              config.personas.find((p) => p.id === config.defaultPersonaId) ??
+              config.personas[0];
+            clearRingTimer();
+            setActivePersona(target);
+            setScreen("INCOMING_CALL");
+          }}
+          onOpenSafeEndPin={() => setPinModalOpen(true)}
+          onExitToSetup={() => setScreen("MAIN_TABS")}
+        />
+      ) : screen === "INCOMING_CALL" ? (
+        <IncomingCallScreen
+          persona={activePersona}
+          onAccept={() => {
+            setScreen("ACTIVE_CALL");
+            beginSafetyTripIfNeeded(
+              activePersona,
+              `Decoy call picked up (${activePersona.displayName}) — live GPS active`,
+            );
+          }}
+          onDecline={() =>
+            setScreen(config.launchAsCalculator ? "CALCULATOR" : "MAIN_TABS")
+          }
+        />
+      ) : screen === "ACTIVE_CALL" ? (
+        <ActiveCallScreen
+          riderName={config.riderName}
+          persona={activePersona}
+          catchphrases={config.catchphrases}
+          language={config.preferredLanguage}
+          mockMode={config.mockMode}
+          callMode={config.callMode}
+          isCovertSosLive={isCovertSosLive}
+          isPrismEscalated={isPrismEscalated}
+          safeEndPin={config.safeEndPin}
+          onPinSafeEnd={handleConfirmSafeEnd}
+          onVoiceTurnAnalyzed={handleVoiceTurnAnalyzed}
+          onEndCall={() =>
+            setScreen(config.launchAsCalculator ? "CALCULATOR" : "MAIN_TABS")
+          }
+        />
+      ) : (
+        <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
+          <View style={styles.content}>
+            {activeTab === "home" && (
+              <HomeTab
+                config={config}
+                isExpoGo={isExpoGoRuntime}
+                isCovertSosLive={isCovertSosLive}
+                activeTripCode={activeTripCode}
+                gpsStatus={gpsStatus}
+                armedHint={armedHint}
+                onUpdateConfig={patchConfig}
+                onCallNow={handleCallNow}
+                onRingRandom={handleRingRandom}
+                onCancelArm={clearRingTimer}
+                onOpenCalculator={() => setScreen("CALCULATOR")}
+                onOpenSafeEndPin={() => setPinModalOpen(true)}
+              />
+            )}
+            {activeTab === "family" && (
+              <FamilyTab config={config} onSaveConfig={persistConfig} />
+            )}
+            {activeTab === "personas" && (
+              <PersonasTab
+                config={config}
+                onSaveConfig={persistConfig}
+                onTestCall={handleCallNow}
+              />
+            )}
+          </View>
+
+          <SafeAreaView edges={["bottom"]} style={styles.tabBarWrap}>
+            <View style={styles.tabBar}>
+              <TabItem
+                icon="home-outline"
+                activeIcon="home"
+                label="Home"
+                active={activeTab === "home"}
+                onPress={() => setActiveTab("home")}
+              />
+              <TabItem
+                icon="people-outline"
+                activeIcon="people"
+                label="Family"
+                active={activeTab === "family"}
+                onPress={() => setActiveTab("family")}
+              />
+              <TabItem
+                icon="person-circle-outline"
+                activeIcon="person-circle"
+                label="Personas"
+                active={activeTab === "personas"}
+                onPress={() => setActiveTab("personas")}
+              />
+            </View>
+          </SafeAreaView>
+        </SafeAreaView>
+      )}
+
+      <SafeEndPinModal
+        visible={pinModalOpen}
+        expectedPin={config.safeEndPin}
+        onConfirmSafe={handleConfirmSafeEnd}
+        onClose={() => setPinModalOpen(false)}
+      />
+    </SafeAreaProvider>
+  );
+}
+
+function TabItem({
+  icon,
+  activeIcon,
+  label,
+  active,
+  onPress,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  activeIcon: React.ComponentProps<typeof Ionicons>["name"];
+  label: string;
+  active: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity
+      style={styles.tabItem}
+      onPress={onPress}
+      activeOpacity={0.7}
+    >
+      <Ionicons
+        name={active ? activeIcon : icon}
+        size={20}
+        color={active ? "#34d399" : "#71717a"}
+      />
+      <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
+const styles = StyleSheet.create({
+  loading: {
+    flex: 1,
+    backgroundColor: "#0a0a0f",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 12,
+  },
+  loadingText: {
+    color: "#a1a1aa",
+    fontSize: 13,
+  },
+  root: {
+    flex: 1,
+    backgroundColor: "#0a0a0f",
+  },
+  content: {
+    flex: 1,
+  },
+  tabBarWrap: {
+    backgroundColor: "#0c0e14",
+    borderTopWidth: 1,
+    borderTopColor: "#1f222b",
+  },
+  tabBar: {
+    flexDirection: "row",
+    paddingTop: 8,
+    paddingBottom: 6,
+  },
+  tabItem: {
+    flex: 1,
+    alignItems: "center",
+    gap: 3,
+  },
+  tabLabel: {
+    color: "#71717a",
+    fontSize: 11,
+    fontWeight: "500",
+  },
+  tabLabelActive: {
+    color: "#34d399",
+    fontWeight: "600",
+  },
+});

@@ -7,3 +7,8 @@ out/
 *.tsbuildinfo
 .DS_Store
 plan.md
+mobile/node_modules/
+mobile/.expo/
+mobile/android/
+mobile/ios/
+mobile/dist/

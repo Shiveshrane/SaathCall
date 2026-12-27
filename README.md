@@ -123,9 +123,30 @@ Create **one** generic Voice Agent in your Sarvam Dashboard (`Voice Agents -> Cr
 
 ## Running Locally
 
+### Web PWA + Shared Backend + Family Tracker (Root)
+
 ```bash
 npm install
 npm run dev
 ```
 
 Open `http://localhost:3000` for the Rider PWA and `http://localhost:3000/family/ananya-9482` for the Family Live Tracker.
+
+### Native Mobile App (`mobile/` — Expo React Native)
+
+The `mobile/` app reuses your live Vercel API (`https://saath-call.vercel.app/api/*`) with **100% on-device storage** (`expo-sqlite` + hardware-encrypted `expo-secure-store`).
+
+**Test instantly on iPhone (Expo Go — no Xcode needed):**
+```bash
+cd mobile
+npm install
+npx expo start
+```
+Scan the QR code in the **Expo Go** app on your iPhone. *(Supports Mock 0-credit mode, live `expo-audio` Sarvam clip loop, Safety + Social Bailout calls, Calculator disguise, real GPS, and one-time Telegram links.)*
+
+**Build full native Android Dev APK (free EAS Cloud — no Android Studio needed):**
+```bash
+cd mobile
+npx eas-cli build -p android --profile development
+```
+Install the `.apk` on Android to unlock **`@sarvam/voice-agents-sdk/react-native`** sub-second streaming and disguised background GPS.
