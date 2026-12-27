@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isSarvamConfigured, sarvamTranslate } from "@/lib/sarvam";
 import {
   getSosSession,
   hashWhatsAppAddress,
@@ -6,7 +7,13 @@ import {
   saveSosSession,
   saveWhatsAppReplyTarget,
 } from "@/lib/store";
-import type { FamilyContact, PrismScore, TelemetryPoint } from "@/lib/types";
+import type {
+  FamilyContact,
+  PrismScore,
+  ScannedRideInfo,
+  SupportedLanguage,
+  TelemetryPoint,
+} from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +27,8 @@ interface AlertNotifyBody {
   isTest?: boolean;
   urgency?: "NORMAL" | "HIGH";
   prism?: PrismScore | null;
+  rideInfo?: ScannedRideInfo | null;
+  mockMode?: boolean;
 }
 
 function getAppUrl(request: NextRequest, bodyUrl?: string): string {
@@ -35,7 +44,7 @@ function getAppUrl(request: NextRequest, bodyUrl?: string): string {
   return "http://localhost:3000";
 }
 
-function buildAlertText(params: {
+function buildAlertParts(params: {
   riderName: string;
   circleCode: string;
   triggerReason: string;
@@ -44,15 +53,16 @@ function buildAlertText(params: {
   isTest?: boolean;
   urgency?: "NORMAL" | "HIGH";
   prism?: PrismScore | null;
-}): string {
+  rideInfo?: ScannedRideInfo | null;
+}): { bodyText: string; linksBlock: string; fullText: string } {
   const trackUrl = `${params.appUrl}/family/${params.circleCode}`;
   if (params.isTest) {
-    return [
+    const bodyText = [
       `SaathCall Test Alert — Connected!`,
       `This chat will receive instant covert safety alerts for ${params.riderName}.`,
-      ``,
-      `Live Map: ${trackUrl}`,
     ].join("\n");
+    const linksBlock = `Live Map: ${trackUrl}`;
+    return { bodyText, linksBlock, fullText: `${bodyText}\n\n${linksBlock}` };
   }
 
   const mapsLine = params.location
@@ -65,6 +75,15 @@ function buildAlertText(params: {
     params.location && params.location.batteryPct !== null
       ? ` | Battery: ${params.location.batteryPct}%`
       : "";
+  const rideLine = params.rideInfo
+    ? `\nRide: ${[
+        params.rideInfo.vehicleNumber,
+        params.rideInfo.driverName !== "Not listed" ? params.rideInfo.driverName : "",
+        params.rideInfo.vehicleType,
+      ]
+        .filter(Boolean)
+        .join(" • ")}`
+    : "";
   const prismLine = params.prism
     ? `\nSarvam Prism: Phrase ${Math.round(
         params.prism.safePhraseTriggered * 100,
@@ -78,14 +97,22 @@ function buildAlertText(params: {
       ? `URGENT SaathCall SOS — ${params.riderName} Needs Immediate Check!`
       : `SaathCall Alert — Open and check for ${params.riderName}`;
 
-  return [
+  const bodyText = [
     header,
     `Live location is active. Do NOT call loudly or mention SOS.`,
-    `Status: ${params.triggerReason}${prismLine}${addressLine}${batteryLine}`,
-    ``,
+    `Status: ${params.triggerReason}${rideLine}${prismLine}${addressLine}${batteryLine}`,
+  ].join("\n");
+
+  const linksBlock = [
     `Open Live Map: ${trackUrl}`,
     `Google Maps Pin: ${mapsLine}`,
   ].join("\n");
+
+  return {
+    bodyText,
+    linksBlock,
+    fullText: `${bodyText}\n\n${linksBlock}`,
+  };
 }
 
 /**
@@ -118,7 +145,7 @@ export async function POST(request: NextRequest) {
     ? `https://www.google.com/maps?q=${location.lat.toFixed(5)},${location.lng.toFixed(5)}`
     : null;
 
-  const previewText = buildAlertText({
+  const alertParts = buildAlertParts({
     riderName,
     circleCode,
     triggerReason,
@@ -127,7 +154,9 @@ export async function POST(request: NextRequest) {
     isTest,
     urgency: body.urgency,
     prism: body.prism,
+    rideInfo: body.rideInfo ?? null,
   });
+  const previewText = alertParts.fullText;
 
   const contacts = Array.isArray(body.contacts) ? body.contacts : [];
   const waMeLinks = contacts
@@ -145,25 +174,62 @@ export async function POST(request: NextRequest) {
   const telegramToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
   const defaultTelegramChatId = process.env.TELEGRAM_DEFAULT_CHAT_ID?.trim();
 
-  // Collect unique Telegram chat IDs from on-device contacts + optional default env chat ID
-  const chatIdSet = new Set<string>();
+  // Map each unique Telegram chat ID -> that family member's preferred language
+  const chatLangMap = new Map<string, SupportedLanguage>();
   for (const c of contacts) {
     const cid = (c.telegramChatId || "").trim();
-    if (/^-?\d{5,20}$/.test(cid)) {
-      chatIdSet.add(cid);
+    if (/^-?\d{5,20}$/.test(cid) && !chatLangMap.has(cid)) {
+      chatLangMap.set(cid, c.preferredLanguage || "en-IN");
     }
   }
-  if (defaultTelegramChatId && /^-?\d{5,20}$/.test(defaultTelegramChatId)) {
-    chatIdSet.add(defaultTelegramChatId);
+  if (
+    defaultTelegramChatId &&
+    /^-?\d{5,20}$/.test(defaultTelegramChatId) &&
+    !chatLangMap.has(defaultTelegramChatId)
+  ) {
+    chatLangMap.set(defaultTelegramChatId, "en-IN");
   }
-  const targetChatIds = Array.from(chatIdSet);
+  const targetEntries = Array.from(chatLangMap.entries());
+
+  // Translate alert body once per unique non-English family language via Sarvam Mayura (mayura:v1)
+  const translatedByLang = new Map<SupportedLanguage, string>();
+  translatedByLang.set("en-IN", alertParts.fullText);
+
+  const allowLiveTranslate =
+    !body.mockMode &&
+    isSarvamConfigured() &&
+    process.env.NEXT_PUBLIC_DEFAULT_MOCK !== "force-mock";
+
+  if (telegramToken && targetEntries.length > 0 && allowLiveTranslate) {
+    const uniqueNonEn = Array.from(
+      new Set(targetEntries.map(([, lang]) => lang).filter((l) => l !== "en-IN")),
+    );
+    await Promise.all(
+      uniqueNonEn.map(async (lang) => {
+        try {
+          const { translatedText } = await sarvamTranslate({
+            text: alertParts.bodyText,
+            sourceLanguage: "en-IN",
+            targetLanguage: lang,
+            mode: "modern-colloquial",
+          });
+          translatedByLang.set(
+            lang,
+            `${translatedText}\n\n${alertParts.linksBlock}`,
+          );
+        } catch {
+          translatedByLang.set(lang, alertParts.fullText);
+        }
+      }),
+    );
+  }
 
   let mode: "telegram" | "preview" = "preview";
   let channel: "telegram" | "preview" = "preview";
   let dispatchedCount = 0;
   const errors: string[] = [];
 
-  if (telegramToken && targetChatIds.length > 0) {
+  if (telegramToken && targetEntries.length > 0) {
     mode = "telegram";
     channel = "telegram";
     const tgEndpoint = `https://api.telegram.org/bot${telegramToken}/sendMessage`;
@@ -185,14 +251,16 @@ export async function POST(request: NextRequest) {
     }
 
     await Promise.all(
-      targetChatIds.map(async (chatId) => {
+      targetEntries.map(async ([chatId, preferredLang]) => {
+        const messageText =
+          translatedByLang.get(preferredLang) ?? alertParts.fullText;
         try {
           const res = await fetch(tgEndpoint, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               chat_id: chatId,
-              text: previewText,
+              text: messageText,
               disable_web_page_preview: false,
               reply_markup: {
                 inline_keyboard: inlineKeyboard,
@@ -223,7 +291,7 @@ export async function POST(request: NextRequest) {
         }
       }),
     );
-  } else if (telegramToken && targetChatIds.length === 0) {
+  } else if (telegramToken && targetEntries.length === 0) {
     errors.push(
       "Add a Telegram Chat ID on a family member (or set TELEGRAM_DEFAULT_CHAT_ID in Vercel).",
     );

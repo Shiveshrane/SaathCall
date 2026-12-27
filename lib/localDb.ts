@@ -10,15 +10,18 @@ import type {
   FamilyContact,
   PersonaConfig,
   RiderCircleConfig,
+  VoiceIncidentReport,
 } from "@/lib/types";
 
 const DB_NAME = "saathcall_device_db";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const PROFILE_STORE = "profile";
 const CONTACTS_STORE = "contacts";
 const PERSONAS_STORE = "personas";
+const INCIDENTS_STORE = "incidents";
 const PROFILE_KEY = "primary";
 const LEGACY_LOCALSTORAGE_KEY = "saathcall:circle:v1";
+const INCIDENTS_LOCALSTORAGE_KEY = "saathcall:incidents:v1";
 
 export type LocalDbBackend = "indexeddb" | "localstorage";
 
@@ -58,6 +61,9 @@ function openDeviceDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(PERSONAS_STORE)) {
         db.createObjectStore(PERSONAS_STORE, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(INCIDENTS_STORE)) {
+        db.createObjectStore(INCIDENTS_STORE, { keyPath: "id" });
       }
     };
 
@@ -307,4 +313,90 @@ export async function saveLocalCircleConfig(
   } catch {
     return { config, backend: "localstorage" };
   }
+}
+
+/* ============================================================================
+ * On-Device Voice Incident Reports (IndexedDB v3 + localStorage fallback)
+ * Strictly stored on the rider's own device — never uploaded to any server DB.
+ * ========================================================================== */
+function readIncidentsFallback(): VoiceIncidentReport[] {
+  try {
+    const raw = window.localStorage.getItem(INCIDENTS_LOCALSTORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as VoiceIncidentReport[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeIncidentsFallback(reports: VoiceIncidentReport[]): void {
+  try {
+    window.localStorage.setItem(
+      INCIDENTS_LOCALSTORAGE_KEY,
+      JSON.stringify(reports.slice(0, 30)),
+    );
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export async function loadLocalIncidentReports(): Promise<VoiceIncidentReport[]> {
+  try {
+    const db = await openDeviceDb();
+    const list = await new Promise<VoiceIncidentReport[]>((resolve, reject) => {
+      const tx = db.transaction([INCIDENTS_STORE], "readonly");
+      const req = tx.objectStore(INCIDENTS_STORE).getAll();
+      tx.oncomplete = () => resolve((req.result as VoiceIncidentReport[]) ?? []);
+      tx.onerror = () => reject(tx.error ?? new Error("Failed reading incidents"));
+    });
+    db.close();
+    return list.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+  } catch {
+    return readIncidentsFallback().sort((a, b) =>
+      (b.createdAt || "").localeCompare(a.createdAt || ""),
+    );
+  }
+}
+
+export async function saveLocalIncidentReport(
+  report: VoiceIncidentReport,
+): Promise<VoiceIncidentReport[]> {
+  const existing = readIncidentsFallback().filter((r) => r.id !== report.id);
+  writeIncidentsFallback([report, ...existing]);
+
+  try {
+    const db = await openDeviceDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([INCIDENTS_STORE], "readwrite");
+      tx.objectStore(INCIDENTS_STORE).put(report);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Failed saving incident"));
+    });
+    db.close();
+  } catch {
+    // localStorage fallback already updated
+  }
+  return loadLocalIncidentReports();
+}
+
+export async function deleteLocalIncidentReport(
+  id: string,
+): Promise<VoiceIncidentReport[]> {
+  const remaining = readIncidentsFallback().filter((r) => r.id !== id);
+  writeIncidentsFallback(remaining);
+
+  try {
+    const db = await openDeviceDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([INCIDENTS_STORE], "readwrite");
+      tx.objectStore(INCIDENTS_STORE).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Failed deleting incident"));
+    });
+    db.close();
+  } catch {
+    // localStorage fallback already updated
+  }
+  return loadLocalIncidentReports();
 }

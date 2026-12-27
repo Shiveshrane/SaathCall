@@ -26,31 +26,40 @@ SaathCall combines **realistic live Indic decoy calls**, **disguised outside-app
 
 ---
 
-## Architecture (5 Sarvam AI Products + 0-Credit Live Tracking)
+## Architecture (9 Sarvam AI Products + 0-Credit Live Tracking)
 
 ```mermaid
 flowchart LR
-    A["Rider Android PWA (IndexedDB Vault)"] -->|"Disguise Shortcut / Call Pickup"| B["FakeCallScreen + VoiceCallEngine"]
+    A["Rider Android PWA (IndexedDB v3 Vault)"] -->|"Pre-Ride Photo"| DOC["Sarvam Document AI (/doc-ai/v1)"]
+    DOC -->|"Ephemeral Vehicle & Driver"| A
+    A -->|"Disguise Shortcut / Call Pickup"| B["FakeCallScreen + VoiceCallEngine"]
     B -->|"Signed WS URL Handshake"| C["Vercel API /api/voice-agent/*"]
     C -->|"X-API-Key (server-only)"| D["Sarvam Voice Agents (Samvaad)"]
     D <-->|"Sub-second Audio Stream (wss://)"| B
-    B -.->|"Clip Fallback (when agent env unset)"| E["Saaras v4 STT + Sarvam 105B + Bulbul v4 Flash"]
-    B -->|"Every user utterance"| F["Sarvam Prism (/v2/systemone)"]
-    F -->|"Catchphrase >= 0.70 or Distress >= 0.75"| G["Tier-2 Urgent Telegram Bot Alert"]
+    B -.->|"Clip Fallback"| E["Saaras v4 STT + Sarvam 105B + Bulbul v4 Flash"]
+    B -->|"Every user utterance"| F["Sarvam Prism (/v2/systemone via Token Factory)"]
+    F -->|"Catchphrase / Distress"| M["Mayura / Sarvam Translate (/translate)"]
+    M -->|"Per-contact Native Language"| G["Tier-1 & Tier-2 Telegram Bot Alerts"]
     A -->|"Real Phone GPS (every 4s)"| H["Upstash Redis Ephemeral Relay (Auto-TTL)"]
     H -->|"3s Polling"| I["Family Live Dashboard (/family/[code])"]
-    I -->|"Regional Briefing"| J["Sarvam 105B Translate + Bulbul v4 Flash TTS"]
+    I -->|"Timeline & Audio Briefing"| J["Mayura Translate + Bulbul v4 Flash TTS"]
+    A -->|"Post-Ride Voice Note"| DIC["Sarvam Dictate (/v2/dictate)"]
+    DIC -->|"112-Ready Report (On-Device Only)"| A
 ```
 
-### Sarvam AI Products Used
+### Sarvam AI Products Used (9 Live in App)
 
-| Product | Model / SDK | Role in SaathCall |
+| Product | Model / SDK / Endpoint | Role in SaathCall |
 | :--- | :--- | :--- |
-| **Voice Agents** | `@sarvam/voice-agents-sdk/browser` | Sub-second streaming two-way decoy phone call with natural barge-in & dynamic `agent_variables` (zero phone number rental needed) |
-| **Sarvam Prism** | `sarvam-prism` (`/v2/systemone`) | Real-time covert catchphrase & distress detection using the Decisions API (`noul` + `score`) |
-| **Sarvam 105B** | `sarvam-105b-conversations` | Fallback two-way Indic decoy persona dialogue + regional-language family briefing translation |
-| **Bulbul** | `bulbul:v4-flash` | Realistic Indian-language decoy caller voice + spoken family situation briefings |
+| **Voice Agents** | `@sarvam/voice-agents-sdk/browser` | Sub-second streaming two-way decoy phone call with natural barge-in & dynamic `agent_variables` (zero phone number rental) |
+| **Sarvam Prism** | `sarvam-prism` (`/v2/systemone`) | Real-time covert catchphrase & distress detection via Decisions API (`noul` + `score`) |
+| **Sarvam 105B** | `sarvam-105b-conversations` | Fallback two-way Indic decoy persona dialogue & conversational reasoning |
+| **Token Factory** | `/v2/chat/completions` & `/v2/systemone` | Sovereign Indian GPU inference API powering Sarvam 105B & Sarvam Prism |
+| **Bulbul** | `bulbul:v4-flash` | Natural Indian-language decoy caller voice + Family Dashboard regional spoken briefings |
 | **Saaras** | `saaras:v4` (`mode: "codemix"`) | Codemix Hinglish/Indic speech-to-text transcription in clip fallback mode |
+| **Mayura / Sarvam Translate** | `mayura:v1` (`modern-colloquial`) + `sarvam-translate:v1` (`/translate`) | Per-contact native-language Telegram SOS alerts + Family Dashboard timeline & audio briefing translation |
+| **Document AI** | Sarvam Vision (`/doc-ai/v1/job/extract` & `parse`) | 1-tap pre-ride Uber/Ola screenshot or auto-plate scan extracting vehicle plate & driver with zero manual typing (image discarded immediately) |
+| **Dictate** | `dictate-v1` (`/v2/dictate` with `style` + `output_rules`) | Hands-free post-ride Hinglish/regional voice incident notes formatted into structured 112-ready reports stored strictly on-device in IndexedDB |
 
 ---
 

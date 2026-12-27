@@ -4,9 +4,11 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
   AppWindow,
+  Camera,
   Clock3,
   ExternalLink,
   EyeOff,
+  FileText,
   Home,
   Lock,
   PhoneCall,
@@ -20,8 +22,10 @@ import DisguiseCoverScreen from "@/components/DisguiseCoverScreen";
 import FakeAppShortcutBuilder from "@/components/FakeAppShortcutBuilder";
 import FakeCallScreen from "@/components/FakeCallScreen";
 import FamilyCircleManager from "@/components/FamilyCircleManager";
+import IncidentReportModal from "@/components/IncidentReportModal";
 import IncomingCallScreen from "@/components/IncomingCallScreen";
 import PersonaManager from "@/components/PersonaManager";
+import RideScanModal from "@/components/RideScanModal";
 import SafeEndPinModal from "@/components/SafeEndPinModal";
 import StandbyGuardScreen from "@/components/StandbyGuardScreen";
 import {
@@ -45,6 +49,7 @@ import type {
   PersonaConfig,
   PersonaId,
   RiderCircleConfig,
+  ScannedRideInfo,
 } from "@/lib/types";
 
 type MainTab = "home" | "family" | "personas" | "fake-apps";
@@ -66,6 +71,10 @@ export default function RiderHomePage() {
   const [armedHint, setArmedHint] = useState<string | null>(null);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [voiceAgentEnabled, setVoiceAgentEnabled] = useState(false);
+  const [scannedRide, setScannedRide] = useState<ScannedRideInfo | null>(null);
+  const [rideScanOpen, setRideScanOpen] = useState(false);
+  const [incidentModalOpen, setIncidentModalOpen] = useState(false);
+  const [postSafeOffer, setPostSafeOffer] = useState(false);
 
   const ringTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const configRef = useRef<RiderCircleConfig>(config);
@@ -79,7 +88,13 @@ export default function RiderHomePage() {
     handleVoiceTurnAnalyzed,
     confirmSafeEndWithPin,
     resetSession,
-  } = useCovertSosController(config, activePersonaId);
+  } = useCovertSosController(config, activePersonaId, scannedRide);
+
+  const handleConfirmSafeAndCleanup = async () => {
+    await confirmSafeEndWithPin();
+    setScannedRide(null);
+    setPostSafeOffer(true);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -224,7 +239,7 @@ export default function RiderHomePage() {
         language={config.preferredLanguage}
         safeEndPin={config.safeEndPin}
         onPinSafeEnd={() => {
-          void confirmSafeEndWithPin();
+          void handleConfirmSafeAndCleanup();
         }}
         onVoiceTurnAnalyzed={(payload) => {
           void handleVoiceTurnAnalyzed(payload);
@@ -316,6 +331,39 @@ export default function RiderHomePage() {
                   WhatsApp ↗
                 </a>
               )}
+            </div>
+          </div>
+        )}
+
+        {/* Gentle Post-Safe-End Voice Incident Log Offer (Dictate) */}
+        {postSafeOffer && !sosState.isCovertSosLive && (
+          <div className="flex items-center justify-between gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-950/20 px-3.5 py-2.5">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-amber-200">
+                Glad you&apos;re safe. Log what happened?
+              </p>
+              <p className="truncate text-[10px] text-zinc-400">
+                Record a 10s Hinglish voice note (saved privately on device).
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setPostSafeOffer(false);
+                  setIncidentModalOpen(true);
+                }}
+                className="rounded-xl bg-amber-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-amber-500"
+              >
+                Log Voice
+              </button>
+              <button
+                type="button"
+                onClick={() => setPostSafeOffer(false)}
+                className="rounded-xl px-2 py-1.5 text-[11px] text-zinc-400 hover:text-zinc-200"
+              >
+                Dismiss
+              </button>
             </div>
           </div>
         )}
@@ -494,6 +542,51 @@ export default function RiderHomePage() {
               </div>
             </section>
 
+            {/* Pre-Ride & Post-Ride Safety Tools (Document AI + Dictate) */}
+            <section className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setRideScanOpen(true)}
+                className={`flex items-center gap-3 rounded-2xl border p-3.5 text-left transition ${
+                  scannedRide
+                    ? "border-emerald-500/45 bg-emerald-950/20"
+                    : "border-zinc-800 bg-zinc-950 hover:border-sky-500/40"
+                }`}
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
+                  <Camera className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-zinc-100">
+                    {scannedRide ? scannedRide.vehicleNumber : "Scan Ride / Plate"}
+                  </p>
+                  <p className="truncate text-[10px] text-zinc-500">
+                    {scannedRide
+                      ? "Attached to trip"
+                      : "Document AI • 0 typing"}
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIncidentModalOpen(true)}
+                className="flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-950 p-3.5 text-left transition hover:border-amber-500/40"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+                  <FileText className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-zinc-100">
+                    Voice Incident Log
+                  </p>
+                  <p className="truncate text-[10px] text-zinc-500">
+                    Sarvam Dictate • Local
+                  </p>
+                </div>
+              </button>
+            </section>
+
             {/* Quick In-App Cover Modes */}
             <section className="grid grid-cols-2 gap-2.5">
               <button
@@ -561,6 +654,8 @@ export default function RiderHomePage() {
               onMarkSafe={() => setPinModalOpen(true)}
               markSafeLabel="Mark Safe (Enter PIN)"
               onReset={() => {
+                setScannedRide(null);
+                setPostSafeOffer(false);
                 void resetSession();
               }}
             />
@@ -636,8 +731,26 @@ export default function RiderHomePage() {
       <SafeEndPinModal
         open={pinModalOpen}
         expectedPin={config.safeEndPin}
-        onConfirmSafe={confirmSafeEndWithPin}
+        onConfirmSafe={handleConfirmSafeAndCleanup}
         onClose={() => setPinModalOpen(false)}
+      />
+
+      {/* Pre-Ride Scan Modal (Sarvam Document AI) */}
+      <RideScanModal
+        open={rideScanOpen}
+        mockMode={config.mockMode}
+        language={config.preferredLanguage}
+        currentRide={scannedRide}
+        onAttachRide={setScannedRide}
+        onClose={() => setRideScanOpen(false)}
+      />
+
+      {/* Post-Ride Voice Incident Report Modal (Sarvam Dictate + IndexedDB v3) */}
+      <IncidentReportModal
+        open={incidentModalOpen}
+        mockMode={config.mockMode}
+        language={config.preferredLanguage}
+        onClose={() => setIncidentModalOpen(false)}
       />
     </div>
   );

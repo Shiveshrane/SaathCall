@@ -9,6 +9,7 @@ import {
   Clock,
   ExternalLink,
   Gauge,
+  Languages,
   Loader2,
   MapPin,
   Navigation,
@@ -91,6 +92,12 @@ export default function FamilySituationFeed({
     "idle" | "loading" | "playing"
   >("idle");
   const [briefingSource, setBriefingSource] = useState<string | null>(null);
+  const [timelineLang, setTimelineLang] = useState<SupportedLanguage>("en-IN");
+  const [translatingTimeline, setTranslatingTimeline] = useState(false);
+  const [translatedTimeline, setTranslatedTimeline] = useState<
+    Record<string, string>
+  >({});
+  const [timelineModelUsed, setTimelineModelUsed] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const briefingUrlRef = useRef<string | null>(null);
 
@@ -185,22 +192,32 @@ export default function FamilySituationFeed({
 
     const defaultMock = process.env.NEXT_PUBLIC_DEFAULT_MOCK !== "false";
 
-    // In Live Mode, translate for Marathi/Tamil/Telugu/Kannada via Sarvam 105B, then speak via Bulbul v4 Flash
+    // In Live Mode, translate via Sarvam Mayura (mayura:v1) then speak via Bulbul v4 Flash
     if (!defaultMock) {
       try {
-        if (briefingLang !== "en-IN" && briefingLang !== "hi-IN") {
-          const trRes = await fetch("/api/chat", {
+        let usedMayura = false;
+        if (briefingLang !== "en-IN") {
+          const trRes = await fetch("/api/translate", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              mode: "briefing_translate",
-              summaryText: spokenText,
+              text: spokenText,
+              sourceLanguage: briefingLang === "hi-IN" ? "auto" : "en-IN",
               targetLanguage: briefingLang,
+              mode: "modern-colloquial",
             }),
           });
           if (trRes.ok) {
-            const trData = (await trRes.json()) as { translatedText?: string };
-            if (trData.translatedText) spokenText = trData.translatedText;
+            const trData = (await trRes.json()) as {
+              translatedText?: string;
+              modelUsed?: string;
+            };
+            if (trData.translatedText) {
+              spokenText = trData.translatedText;
+              usedMayura = Boolean(
+                trData.modelUsed && !trData.modelUsed.startsWith("fallback"),
+              );
+            }
           }
         }
 
@@ -236,7 +253,11 @@ export default function FamilySituationFeed({
 
             const audio = new Audio(objectUrl);
             audioRef.current = audio;
-            setBriefingSource("Sarvam Bulbul v4 Flash");
+            setBriefingSource(
+              usedMayura
+                ? "Mayura Translate + Bulbul v4"
+                : "Sarvam Bulbul v4 Flash",
+            );
             setBriefingState("playing");
             const cleanup = () => {
               if (briefingUrlRef.current === objectUrl) {
@@ -603,15 +624,104 @@ export default function FamilySituationFeed({
         </div>
       )}
 
-      {/* Situation Timeline */}
+      {/* Situation Timeline (with Mayura / Sarvam Translate) */}
       <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            Situation Timeline
-          </h3>
-          <span className="text-[11px] text-zinc-500">
-            {timeline.length} events • {session?.trail.length ?? 0} GPS pts
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              Situation Timeline
+            </h3>
+            <p className="text-[10px] text-zinc-500">
+              {timeline.length} events • {session?.trail.length ?? 0} GPS pts
+              {timelineModelUsed ? ` • ${timelineModelUsed}` : ""}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <Languages className="h-3.5 w-3.5 text-emerald-400" />
+            <select
+              value={timelineLang}
+              disabled={translatingTimeline}
+              onChange={async (e) => {
+                const nextLang = e.target.value as SupportedLanguage;
+                setTimelineLang(nextLang);
+                if (nextLang === "en-IN") {
+                  setTranslatedTimeline({});
+                  setTimelineModelUsed(null);
+                  return;
+                }
+                const visible = timeline.slice(0, 8);
+                if (visible.length === 0) return;
+
+                const defaultMock =
+                  process.env.NEXT_PUBLIC_DEFAULT_MOCK !== "false";
+                if (defaultMock) {
+                  const mockPrefix: Record<SupportedLanguage, string> = {
+                    "hi-IN": "हिन्दी",
+                    "mr-IN": "मराठी",
+                    "ta-IN": "தமிழ்",
+                    "te-IN": "తెలుగు",
+                    "kn-IN": "ಕನ್ನಡ",
+                    "en-IN": "EN",
+                  };
+                  const map: Record<string, string> = {};
+                  for (const ev of visible) {
+                    map[ev.id] = `[${mockPrefix[nextLang]} Demo] ${ev.title}${
+                      ev.detail ? ` — ${ev.detail}` : ""
+                    }`;
+                  }
+                  setTranslatedTimeline(map);
+                  setTimelineModelUsed("Mayura Preview (0 Credits)");
+                  return;
+                }
+
+                setTranslatingTimeline(true);
+                try {
+                  const texts = visible.map((ev) =>
+                    ev.detail ? `${ev.title}: ${ev.detail}` : ev.title,
+                  );
+                  const res = await fetch("/api/translate", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      texts,
+                      sourceLanguage: "en-IN",
+                      targetLanguage: nextLang,
+                      mode: "modern-colloquial",
+                    }),
+                  });
+                  if (res.ok) {
+                    const data = (await res.json()) as {
+                      translatedTexts?: string[];
+                      modelUsed?: string;
+                    };
+                    const map: Record<string, string> = {};
+                    visible.forEach((ev, idx) => {
+                      if (data.translatedTexts?.[idx]) {
+                        map[ev.id] = data.translatedTexts[idx];
+                      }
+                    });
+                    setTranslatedTimeline(map);
+                    setTimelineModelUsed(
+                      data.modelUsed && !data.modelUsed.startsWith("fallback")
+                        ? `Sarvam ${data.modelUsed}`
+                        : null,
+                    );
+                  }
+                } finally {
+                  setTranslatingTimeline(false);
+                }
+              }}
+              aria-label="Translate timeline language"
+              className="rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 focus:border-emerald-500/60 focus:outline-none"
+            >
+              {LANGUAGE_OPTIONS.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.nativeLabel}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         {timeline.length === 0 ? (
@@ -646,6 +756,11 @@ export default function FamilySituationFeed({
                 </div>
                 {evt.detail && (
                   <p className="mt-0.5 text-[11px] text-zinc-400">{evt.detail}</p>
+                )}
+                {timelineLang !== "en-IN" && translatedTimeline[evt.id] && (
+                  <p className="mt-1.5 rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-2 py-1 text-[11px] text-emerald-200">
+                    {translatedTimeline[evt.id]}
+                  </p>
                 )}
                 {evt.prism && (
                   <div className="mt-1.5 flex flex-wrap gap-1.5 font-mono text-[10px]">

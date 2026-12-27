@@ -139,4 +139,29 @@ export interface SosSessionState {
   updatedAt: string;
 }
 
+export interface ScannedRideInfo {
+  vehicleNumber: string;
+  driverName: string;
+  vehicleType: string;
+  pickupLocation: string;
+  dropLocation: string;
+  rawSummary?: string;
+  source: "document-ai" | "mock";
+  scannedAt: string;
+}
+
+export interface VoiceIncidentReport {
+  id: string;
+  createdAt: string;
+  language: SupportedLanguage;
+  rawTranscript: string;
+  summary: string;
+  vehicleOrPlate: string;
+  locationMentioned: string;
+  timeMentioned: string;
+  severity: "LOW" | "MEDIUM" | "HIGH";
+  police112Message: string;
+  source: "dictate" | "mock";
+}
+
 export type StorageBackend = "upstash-redis" | "local-memory";

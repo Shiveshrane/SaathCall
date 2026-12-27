@@ -1,0 +1,248 @@
+"use client";
+
+import { useRef, useState } from "react";
+import {
+  Camera,
+  Car,
+  CheckCircle2,
+  Loader2,
+  MapPin,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  Upload,
+  UserRound,
+  X,
+} from "lucide-react";
+import type { ScannedRideInfo, SupportedLanguage } from "@/lib/types";
+
+interface RideScanModalProps {
+  open: boolean;
+  mockMode: boolean;
+  language: SupportedLanguage;
+  currentRide: ScannedRideInfo | null;
+  onAttachRide: (ride: ScannedRideInfo | null) => void;
+  onClose: () => void;
+}
+
+export default function RideScanModal({
+  open,
+  mockMode,
+  language,
+  currentRide,
+  onAttachRide,
+  onClose,
+}: RideScanModalProps) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+
+  if (!open) return null;
+
+  const submitScan = async (file: File | null, forceMock: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const form = new FormData();
+      form.append("language", language);
+      form.append("mock", forceMock || mockMode ? "true" : "false");
+      if (file) {
+        form.append("file", file, file.name || "ride.jpg");
+      }
+
+      const res = await fetch("/api/doc-scan", {
+        method: "POST",
+        body: form,
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ride?: ScannedRideInfo;
+        error?: string;
+      };
+      if (!res.ok || !data.ride) {
+        setError(data.error || "Could not extract ride details. Try a clearer photo.");
+        return;
+      }
+      onAttachRide(data.ride);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] ?? null;
+    e.target.value = "";
+    if (!file) return;
+    void submitScan(file, false);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-3 backdrop-blur-sm sm:items-center"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Scan Ride or Plate"
+    >
+      <div className="w-full max-w-md rounded-3xl border border-zinc-800 bg-[#0d1017] p-5 text-zinc-100 shadow-2xl">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-1.5">
+              <Car className="h-4 w-4 text-sky-400" />
+              <h2 className="text-base font-semibold text-white">
+                Scan Ride / Auto Plate
+              </h2>
+            </div>
+            <p className="mt-0.5 text-[11px] text-zinc-400">
+              Powered by <span className="text-sky-300">Sarvam Document AI</span> — zero typing.
+              Image is discarded immediately after extraction.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+            aria-label="Close"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Hidden native inputs for camera & gallery */}
+        <input
+          ref={cameraInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={handleFileChange}
+          className="hidden"
+        />
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*,application/pdf"
+          onChange={handleFileChange}
+          className="hidden"
+        />
+
+        {/* Upload / Capture Actions */}
+        <div className="mt-4 grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => cameraInputRef.current?.click()}
+            className="flex flex-col items-center gap-1.5 rounded-2xl border border-zinc-800 bg-zinc-900/90 px-3 py-4 text-xs font-semibold text-zinc-100 transition hover:border-sky-500/40 hover:bg-zinc-900 disabled:opacity-50"
+          >
+            <Camera className="h-5 w-5 text-sky-400" />
+            <span>Snap Plate Photo</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => fileInputRef.current?.click()}
+            className="flex flex-col items-center gap-1.5 rounded-2xl border border-zinc-800 bg-zinc-900/90 px-3 py-4 text-xs font-semibold text-zinc-100 transition hover:border-sky-500/40 hover:bg-zinc-900 disabled:opacity-50"
+          >
+            <Upload className="h-5 w-5 text-emerald-400" />
+            <span>Uber / Ola Screenshot</span>
+          </button>
+        </div>
+
+        {/* 1-Tap Judge Sample Button (0 Credits) */}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            void submitScan(null, true);
+          }}
+          className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 py-2.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-50"
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          Try Sample Uber Screenshot (0 Credits)
+        </button>
+
+        {busy && (
+          <div className="mt-4 flex items-center justify-center gap-2 rounded-2xl border border-sky-500/30 bg-sky-950/25 py-3 text-xs text-sky-200">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            <span>
+              {mockMode
+                ? "Running Document AI sample..."
+                : "Scanning with Sarvam Document AI (Sarvam Vision)..."}
+            </span>
+          </div>
+        )}
+
+        {error && (
+          <p className="mt-3 rounded-xl border border-rose-500/30 bg-rose-950/30 px-3 py-2 text-xs text-rose-300">
+            {error}
+          </p>
+        )}
+
+        {/* Extracted Ephemeral Ride Card */}
+        {currentRide && (
+          <div className="mt-4 space-y-2.5 rounded-2xl border border-emerald-500/35 bg-emerald-950/20 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
+                <CheckCircle2 className="h-4 w-4" />
+                Attached to Active Trip
+              </span>
+              <span className="rounded-full bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-zinc-400">
+                {currentRide.source === "document-ai"
+                  ? "Document AI"
+                  : "Sample (0 Credits)"}
+              </span>
+            </div>
+
+            <div className="space-y-1.5 text-xs text-zinc-200">
+              <p className="flex items-center gap-2">
+                <Car className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                <span className="font-mono font-semibold text-white">
+                  {currentRide.vehicleNumber}
+                </span>
+                {currentRide.vehicleType && (
+                  <span className="truncate text-zinc-400">
+                    • {currentRide.vehicleType}
+                  </span>
+                )}
+              </p>
+              {currentRide.driverName && currentRide.driverName !== "Not listed" && (
+                <p className="flex items-center gap-2 text-zinc-300">
+                  <UserRound className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                  <span>Driver: {currentRide.driverName}</span>
+                </p>
+              )}
+              {currentRide.dropLocation && (
+                <p className="flex items-center gap-2 text-zinc-300">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  <span className="truncate">Drop: {currentRide.dropLocation}</span>
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between border-t border-emerald-500/20 pt-2.5">
+              <span className="inline-flex items-center gap-1 text-[10px] text-zinc-400">
+                <ShieldCheck className="h-3 w-3 text-emerald-400" />
+                Auto-clears on Safe-End
+              </span>
+              <button
+                type="button"
+                onClick={() => onAttachRide(null)}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-rose-300 hover:bg-rose-500/15"
+              >
+                <Trash2 className="h-3 w-3" />
+                Clear
+              </button>
+            </div>
+          </div>
+        )}
+
+        <p className="mt-4 text-center text-[10px] text-zinc-500">
+          {mockMode
+            ? "Mock Mode ON (0 credits) — switch Home toggle to Live Sarvam AI to scan real photos."
+            : "Live Sarvam Document AI active — original photo is never stored."}
+        </p>
+      </div>
+    </div>
+  );
+}

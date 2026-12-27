@@ -11,6 +11,7 @@ import type {
   PersonaId,
   PrismScore,
   RiderCircleConfig,
+  ScannedRideInfo,
   TelemetryPoint,
 } from "@/lib/types";
 
@@ -32,6 +33,7 @@ export interface CovertSosState {
 export function useCovertSosController(
   config: RiderCircleConfig,
   activePersonaId: PersonaId,
+  activeRideInfo: ScannedRideInfo | null = null,
 ) {
   const [isCovertSosLive, setIsCovertSosLive] = useState(false);
   const [isPrismEscalated, setIsPrismEscalated] = useState(false);
@@ -52,6 +54,8 @@ export function useCovertSosController(
   configRef.current = config;
   const personaRef = useRef(activePersonaId);
   personaRef.current = activePersonaId;
+  const activeRideRef = useRef<ScannedRideInfo | null>(activeRideInfo);
+  activeRideRef.current = activeRideInfo;
   const lastLocationRef = useRef<TelemetryPoint | null>(null);
   lastLocationRef.current = lastLocation;
 
@@ -101,6 +105,8 @@ export function useCovertSosController(
             contacts: cfg.contacts,
             urgency: options?.urgency || "NORMAL",
             prism: options?.prism || null,
+            rideInfo: activeRideRef.current,
+            mockMode: cfg.mockMode,
             appUrl:
               typeof window !== "undefined" ? window.location.origin : undefined,
           }),
@@ -185,6 +191,16 @@ export function useCovertSosController(
       }
 
       if (!alreadyLive) {
+        const scanned = activeRideRef.current;
+        const cabLabel = scanned
+          ? [
+              scanned.vehicleNumber,
+              scanned.driverName !== "Not listed" ? scanned.driverName : "",
+              scanned.vehicleType,
+            ]
+              .filter(Boolean)
+              .join(" • ")
+          : "";
         // Fire without blocking geolocation start so GPS locks immediately
         void postStream({
           circleCode: cfg.circleCode,
@@ -193,8 +209,8 @@ export function useCovertSosController(
           activePersona: personaRef.current,
           riderSnapshot: {
             riderName: cfg.riderName,
-            cabDetails: "",
-            destination: "",
+            cabDetails: cabLabel,
+            destination: scanned?.dropLocation || "",
           },
         });
       }

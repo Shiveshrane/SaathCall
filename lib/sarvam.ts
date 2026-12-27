@@ -2,8 +2,10 @@ import type {
   ChatTurn,
   PersonaConfig,
   PrismScore,
+  ScannedRideInfo,
   SupportedLanguage,
   VoiceGender,
+  VoiceIncidentReport,
 } from "@/lib/types";
 
 const SARVAM_BASE_URL = "https://api.sarvam.ai";
@@ -442,5 +444,406 @@ export async function sarvamPrismEvaluate(params: {
     },
     triggered,
     matchedReason,
+  };
+}
+
+/* ============================================================================
+ * 5. Sarvam Mayura / Translate — POST /translate (mayura:v1 + sarvam-translate:v1 fallback)
+ * ========================================================================== */
+export async function sarvamTranslate(params: {
+  text: string;
+  targetLanguage: SupportedLanguage;
+  sourceLanguage?: SupportedLanguage | "auto";
+  mode?: "modern-colloquial" | "formal" | "code-mixed";
+}): Promise<{ translatedText: string; modelUsed: string }> {
+  const clean = params.text.trim();
+  if (!clean) return { translatedText: "", modelUsed: "noop" };
+  if (params.sourceLanguage && params.sourceLanguage === params.targetLanguage) {
+    return { translatedText: clean, modelUsed: "noop" };
+  }
+
+  const apiKey = getSarvamApiKey();
+  if (!apiKey) throw new Error("SARVAM_API_KEY is not configured");
+
+  const attempt = async (
+    model: "mayura:v1" | "sarvam-translate:v1",
+    mode: string,
+  ) => {
+    const body: Record<string, unknown> = {
+      input: clean.slice(0, model === "mayura:v1" ? 950 : 1900),
+      source_language_code:
+        model === "mayura:v1"
+          ? params.sourceLanguage || "en-IN"
+          : params.sourceLanguage === "auto"
+            ? "en-IN"
+            : params.sourceLanguage || "en-IN",
+      target_language_code: params.targetLanguage,
+      model,
+      mode,
+    };
+
+    return fetchWithTimeout(`${SARVAM_BASE_URL}/translate`, {
+      method: "POST",
+      headers: {
+        "api-subscription-key": apiKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  };
+
+  let modelUsed = "mayura:v1";
+  let res = await attempt("mayura:v1", params.mode || "modern-colloquial");
+
+  if (!res.ok && (res.status === 400 || res.status === 422)) {
+    modelUsed = "sarvam-translate:v1";
+    res = await attempt("sarvam-translate:v1", "formal");
+  }
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`Sarvam Translate failed (HTTP ${res.status}): ${errText.slice(0, 220)}`);
+  }
+
+  const data = (await res.json()) as { translated_text?: string };
+  return {
+    translatedText: (data.translated_text || "").trim() || clean,
+    modelUsed,
+  };
+}
+
+/* ============================================================================
+ * 6. Sarvam Document AI — /doc-ai/v1/job/{extract,parse} (Sarvam Vision)
+ *    Extracts vehicle plate, driver name & route from Uber/Ola/auto photos.
+ *    Image bytes are processed in-memory and NEVER stored on disk/Redis.
+ * ========================================================================== */
+function extractRideFieldsFromText(rawText: string): {
+  vehicleNumber: string;
+  driverName: string;
+  vehicleType: string;
+  pickupLocation: string;
+  dropLocation: string;
+} {
+  // Match standard Indian license plates e.g. MH 01 AB 1234, KA05MN9988, DL 3C AB 4321
+  const plateMatch = rawText.match(
+    /\b([A-Z]{2}[\s-]?\d{1,2}[\s-]?[A-Z]{1,3}[\s-]?\d{3,4})\b/i,
+  );
+  const vehicleNumber = plateMatch
+    ? plateMatch[1].toUpperCase().replace(/\s+/g, " ")
+    : "";
+
+  const serviceMatch = rawText.match(
+    /\b(Uber\s*\w*|Ola\s*\w*|Rapido\s*\w*|Auto|Cab|Sedan|Mini|Premier|Prime|WagonR|Dzire|Swift|Ertiga|Innova|Eeco)\b/i,
+  );
+  const vehicleType = serviceMatch ? serviceMatch[0].trim() : "";
+
+  const driverMatch = rawText.match(
+    /(?:driver|partner|captain)\s*[:\-]?\s*([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/i,
+  );
+  const driverName = driverMatch ? driverMatch[1].trim() : "";
+
+  return {
+    vehicleNumber,
+    driverName,
+    vehicleType,
+    pickupLocation: "",
+    dropLocation: "",
+  };
+}
+
+function readStringField(obj: Record<string, unknown>, keys: string[]): string {
+  for (const key of keys) {
+    const val = obj[key];
+    if (typeof val === "string" && val.trim()) return val.trim();
+    if (val && typeof val === "object" && "value" in val) {
+      const nested = (val as { value?: unknown }).value;
+      if (typeof nested === "string" && nested.trim()) return nested.trim();
+    }
+  }
+  return "";
+}
+
+async function pollDocAiJob(
+  jobId: string,
+  apiKey: string,
+): Promise<Record<string, unknown>> {
+  for (let i = 0; i < 12; i += 1) {
+    await new Promise((r) => setTimeout(r, 1500));
+    const statusRes = await fetchWithTimeout(
+      `${SARVAM_BASE_URL}/doc-ai/v1/job/${encodeURIComponent(jobId)}/status`,
+      {
+        method: "GET",
+        headers: { "api-subscription-key": apiKey },
+      },
+      10_000,
+    );
+    if (!statusRes.ok) continue;
+    const statusData = (await statusRes.json().catch(() => ({}))) as {
+      status?: string;
+      state?: string;
+      error?: string;
+    };
+    const st = String(statusData.status || statusData.state || "").toLowerCase();
+    if (st === "completed" || st === "succeeded" || st === "done" || st === "success") {
+      const resultsRes = await fetchWithTimeout(
+        `${SARVAM_BASE_URL}/doc-ai/v1/job/${encodeURIComponent(jobId)}/results`,
+        {
+          method: "GET",
+          headers: { "api-subscription-key": apiKey },
+        },
+        12_000,
+      );
+      if (resultsRes.ok) {
+        return (await resultsRes.json().catch(() => ({}))) as Record<string, unknown>;
+      }
+      break;
+    }
+    if (st === "failed" || st === "error") {
+      throw new Error(statusData.error || "Document AI job failed");
+    }
+  }
+  throw new Error("Document AI job timed out");
+}
+
+export async function sarvamDocumentScan(params: {
+  fileBlob: Blob;
+  filename: string;
+  language?: SupportedLanguage;
+}): Promise<ScannedRideInfo> {
+  const apiKey = getSarvamApiKey();
+  if (!apiKey) throw new Error("SARVAM_API_KEY is not configured");
+
+  const now = new Date().toISOString();
+  const bytes = await params.fileBlob.arrayBuffer();
+  const mime = (params.fileBlob.type || "image/jpeg").split(";")[0].trim();
+  const cleanBlob = new Blob([bytes], { type: mime });
+
+  const extractSchema = JSON.stringify({
+    fields: [
+      {
+        name: "vehicle_number",
+        type: "string",
+        description: "Vehicle license plate / registration number (e.g. MH 01 AB 1234)",
+      },
+      {
+        name: "driver_name",
+        type: "string",
+        description: "Driver or captain name if visible",
+      },
+      {
+        name: "vehicle_type",
+        type: "string",
+        description: "Cab model or ride service (e.g. Uber Go, Maruti Dzire, Ola Auto)",
+      },
+      {
+        name: "pickup_location",
+        type: "string",
+        description: "Pickup location if shown",
+      },
+      {
+        name: "drop_location",
+        type: "string",
+        description: "Destination or drop location if shown",
+      },
+    ],
+  });
+
+  // Try /doc-ai/v1/job/extract first; fall back to /doc-ai/v1/job/parse if rejected
+  const submitForm = (mode: "extract" | "parse") => {
+    const form = new FormData();
+    form.append("file", cleanBlob, params.filename || "ride.jpg");
+    form.append("language", params.language || "en-IN");
+    if (mode === "extract") {
+      form.append("schema", extractSchema);
+    } else {
+      form.append("output_format", "md");
+    }
+    return fetchWithTimeout(
+      `${SARVAM_BASE_URL}/doc-ai/v1/job/${mode}`,
+      {
+        method: "POST",
+        headers: { "api-subscription-key": apiKey },
+        body: form,
+      },
+      15_000,
+    );
+  };
+
+  let res = await submitForm("extract");
+  if (!res.ok && (res.status === 400 || res.status === 422 || res.status === 404)) {
+    res = await submitForm("parse");
+  }
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`Sarvam Document AI failed (HTTP ${res.status}): ${text.slice(0, 220)}`);
+  }
+
+  const submitted = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const jobId =
+    typeof submitted.job_id === "string"
+      ? submitted.job_id
+      : typeof submitted.id === "string"
+        ? submitted.id
+        : "";
+
+  const resultPayload = jobId ? await pollDocAiJob(jobId, apiKey) : submitted;
+
+  // Normalize extracted fields whether returned under result/fields/extracted_data or markdown text
+  const candidateObj =
+    (resultPayload.extracted_data as Record<string, unknown> | undefined) ??
+    (resultPayload.fields as Record<string, unknown> | undefined) ??
+    (resultPayload.data as Record<string, unknown> | undefined) ??
+    resultPayload;
+
+  const rawText = JSON.stringify(resultPayload);
+  const regexFallback = extractRideFieldsFromText(rawText);
+
+  const vehicleNumber =
+    readStringField(candidateObj, ["vehicle_number", "vehicleNumber", "plate", "registration_number"]) ||
+    regexFallback.vehicleNumber;
+  const driverName =
+    readStringField(candidateObj, ["driver_name", "driverName", "captain_name"]) ||
+    regexFallback.driverName;
+  const vehicleType =
+    readStringField(candidateObj, ["vehicle_type", "vehicleType", "service_or_vehicle_type", "car_model"]) ||
+    regexFallback.vehicleType;
+  const pickupLocation =
+    readStringField(candidateObj, ["pickup_location", "pickupLocation", "pickup"]) ||
+    regexFallback.pickupLocation;
+  const dropLocation =
+    readStringField(candidateObj, ["drop_location", "dropLocation", "destination"]) ||
+    regexFallback.dropLocation;
+
+  const rawSummary =
+    typeof resultPayload.markdown === "string"
+      ? resultPayload.markdown.slice(0, 300)
+      : typeof resultPayload.text === "string"
+        ? resultPayload.text.slice(0, 300)
+        : undefined;
+
+  return {
+    vehicleNumber: vehicleNumber || "Not clearly visible",
+    driverName: driverName || "Not listed",
+    vehicleType: vehicleType || "Cab / Auto",
+    pickupLocation,
+    dropLocation,
+    rawSummary,
+    source: "document-ai",
+    scannedAt: now,
+  };
+}
+
+/* ============================================================================
+ * 7. Sarvam Dictate — POST /v2/dictate (dictate-v1 with style + output_rules)
+ *    Converts post-ride Hinglish/regional voice notes into clean 112-ready reports.
+ * ========================================================================== */
+export async function sarvamDictateIncident(params: {
+  audioBlob: Blob;
+  filename: string;
+  languageCode?: SupportedLanguage;
+}): Promise<VoiceIncidentReport> {
+  const apiKey = getSarvamApiKey();
+  if (!apiKey) throw new Error("SARVAM_API_KEY is not configured");
+
+  const rawMime =
+    (params.audioBlob.type || "audio/wav").split(";")[0].trim() || "audio/wav";
+  const bytes = await params.audioBlob.arrayBuffer();
+  const cleanBlob = new Blob([bytes], { type: rawMime });
+
+  const form = new FormData();
+  form.append("file", cleanBlob, params.filename || "incident.wav");
+  form.append("model", "dictate-v1");
+  form.append("language_code", params.languageCode || "hi-IN");
+  form.append(
+    "style",
+    JSON.stringify({
+      preset: "clean",
+      rules: "Keep proper nouns, vehicle numbers, and road names accurate and clear.",
+    }),
+  );
+  form.append(
+    "output_rules",
+    JSON.stringify({
+      summary: "Clear 2-sentence incident summary in English",
+      vehicle_or_plate: "Vehicle license plate or cab/auto description, or empty string",
+      location_mentioned: "Street, landmark, or area mentioned, or empty string",
+      time_mentioned: "Time mentioned or empty string",
+      severity: "LOW, MEDIUM, or HIGH",
+      police_112_message: "Concise structured report ready to copy/share with family or 112",
+    }),
+  );
+
+  const res = await fetchWithTimeout(
+    `${SARVAM_BASE_URL}/v2/dictate`,
+    {
+      method: "POST",
+      headers: { "api-subscription-key": apiKey },
+      body: form,
+    },
+    22_000,
+  );
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`Sarvam Dictate failed (HTTP ${res.status}): ${errText.slice(0, 240)}`);
+  }
+
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const rawTranscript = String(
+    data.transcript ?? data.text ?? data.output ?? "",
+  ).trim();
+
+  // Attempt to parse structured output from output_rules if present
+  let parsed: Record<string, unknown> = {};
+  const structuredCandidate = data.output ?? data.structured_output ?? data.result ?? data.text;
+  if (structuredCandidate && typeof structuredCandidate === "object") {
+    parsed = structuredCandidate as Record<string, unknown>;
+  } else if (typeof structuredCandidate === "string") {
+    const jsonMatch = structuredCandidate.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      try {
+        parsed = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
+      } catch {
+        // Use plain transcript fallback
+      }
+    }
+  }
+
+  const plateFallback = extractRideFieldsFromText(rawTranscript).vehicleNumber;
+  const summary =
+    readStringField(parsed, ["summary"]) ||
+    rawTranscript ||
+    "Voice incident note recorded.";
+  const vehicleOrPlate =
+    readStringField(parsed, ["vehicle_or_plate", "vehicleOrPlate"]) ||
+    plateFallback ||
+    "Not mentioned";
+  const locationMentioned =
+    readStringField(parsed, ["location_mentioned", "locationMentioned"]) ||
+    "Not mentioned";
+  const timeMentioned =
+    readStringField(parsed, ["time_mentioned", "timeMentioned"]) ||
+    new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+  const sevRaw = readStringField(parsed, ["severity"]).toUpperCase();
+  const severity: "LOW" | "MEDIUM" | "HIGH" =
+    sevRaw === "HIGH" || sevRaw === "LOW" ? sevRaw : "MEDIUM";
+  const police112Message =
+    readStringField(parsed, ["police_112_message", "police112Message"]) ||
+    `SaathCall Incident Log (${severity}): ${summary}${
+      vehicleOrPlate !== "Not mentioned" ? ` | Vehicle: ${vehicleOrPlate}` : ""
+    }${locationMentioned !== "Not mentioned" ? ` | Area: ${locationMentioned}` : ""}`;
+
+  return {
+    id: `inc-${Date.now()}`,
+    createdAt: new Date().toISOString(),
+    language: params.languageCode || "hi-IN",
+    rawTranscript: rawTranscript || summary,
+    summary,
+    vehicleOrPlate,
+    locationMentioned,
+    timeMentioned,
+    severity,
+    police112Message,
+    source: "dictate",
   };
 }
