@@ -6,8 +6,6 @@ import {
   AlertTriangle,
   Battery,
   Car,
-  ChevronDown,
-  ChevronUp,
   Clock,
   ExternalLink,
   Gauge,
@@ -15,13 +13,11 @@ import {
   MapPin,
   Navigation,
   Phone,
-  Play,
-  RotateCcw,
   ShieldCheck,
-  Square,
   Volume2,
   VolumeX,
 } from "lucide-react";
+import DemoSimulatorDrawer from "@/components/DemoSimulatorDrawer";
 import { LANGUAGE_OPTIONS } from "@/lib/mockData";
 import type {
   AnomalyType,
@@ -37,6 +33,7 @@ interface FamilySituationFeedProps {
   simStep: number;
   totalSimSteps: number;
   onStartSimulation: () => void;
+  onTriggerSuddenStop: () => void;
   onMarkSafeEnd: () => void;
   onReset: () => void;
 }
@@ -84,10 +81,10 @@ export default function FamilySituationFeed({
   simStep,
   totalSimSteps,
   onStartSimulation,
+  onTriggerSuddenStop,
   onMarkSafeEnd,
   onReset,
 }: FamilySituationFeedProps) {
-  const [drawerOpen, setDrawerOpen] = useState(true);
   const [confirmSafeStep, setConfirmSafeStep] = useState(false);
   const [briefingLang, setBriefingLang] = useState<SupportedLanguage>("hi-IN");
   const [briefingState, setBriefingState] = useState<
@@ -95,6 +92,7 @@ export default function FamilySituationFeed({
   >("idle");
   const [briefingSource, setBriefingSource] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const briefingUrlRef = useRef<string | null>(null);
 
   const status = session?.status ?? "IDLE";
   const loc = session?.currentLocation ?? null;
@@ -116,6 +114,10 @@ export default function FamilySituationFeed({
       audioRef.current = null;
     } catch {
       // ignore
+    }
+    if (briefingUrlRef.current) {
+      URL.revokeObjectURL(briefingUrlRef.current);
+      briefingUrlRef.current = null;
     }
     try {
       window.speechSynthesis?.cancel();
@@ -217,14 +219,34 @@ export default function FamilySituationFeed({
             mimeType?: string;
           };
           if (ttsData.audioBase64) {
-            const audio = new Audio(
-              `data:${ttsData.mimeType || "audio/mpeg"};base64,${ttsData.audioBase64}`,
-            );
+            // Blob URL is significantly more reliable than large data: URIs on Android Chrome
+            const binary = atob(ttsData.audioBase64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i += 1) {
+              bytes[i] = binary.charCodeAt(i);
+            }
+            const blob = new Blob([bytes], {
+              type: ttsData.mimeType || "audio/mpeg",
+            });
+            if (briefingUrlRef.current) {
+              URL.revokeObjectURL(briefingUrlRef.current);
+            }
+            const objectUrl = URL.createObjectURL(blob);
+            briefingUrlRef.current = objectUrl;
+
+            const audio = new Audio(objectUrl);
             audioRef.current = audio;
             setBriefingSource("Sarvam Bulbul v4 Flash");
             setBriefingState("playing");
-            audio.onended = () => setBriefingState("idle");
-            audio.onerror = () => setBriefingState("idle");
+            const cleanup = () => {
+              if (briefingUrlRef.current === objectUrl) {
+                URL.revokeObjectURL(objectUrl);
+                briefingUrlRef.current = null;
+              }
+              setBriefingState("idle");
+            };
+            audio.onended = cleanup;
+            audio.onerror = cleanup;
             await audio.play();
             return;
           }
@@ -541,61 +563,21 @@ export default function FamilySituationFeed({
         </div>
       </div>
 
-      {/* Collapsible Demo Simulator Controls */}
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90">
-        <button
-          type="button"
-          onClick={() => setDrawerOpen((v) => !v)}
-          className="flex w-full items-center justify-between px-4 py-3 text-left"
-        >
-          <div>
-            <p className="text-xs font-semibold text-zinc-200">
-              Demo Simulator Controls
-            </p>
-            <p className="text-[10px] text-zinc-500">
-              Test live map &amp; trail directly from this dashboard (0 credits)
-            </p>
-          </div>
-          {drawerOpen ? (
-            <ChevronUp className="h-4 w-4 text-zinc-500" />
-          ) : (
-            <ChevronDown className="h-4 w-4 text-zinc-500" />
-          )}
-        </button>
-
-        {drawerOpen && (
-          <div className="flex flex-wrap gap-2 border-t border-zinc-800/80 px-4 py-3">
-            {!isSimulating ? (
-              <button
-                type="button"
-                onClick={onStartSimulation}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500"
-              >
-                <Play className="h-3.5 w-3.5" />
-                Simulate Moving Cab
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onMarkSafeEnd}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-sky-500"
-              >
-                <Square className="h-3 w-3" />
-                Mark Safe ({simStep}/{totalSimSteps})
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={onReset}
-              className="inline-flex items-center justify-center gap-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reset
-            </button>
-          </div>
-        )}
-      </div>
+      {/* Collapsible Judge Demo Simulator Controls */}
+      <DemoSimulatorDrawer
+        title="Demo Simulator Controls"
+        subtitle="Test catchphrase SOS, sudden stop anomaly & moving cab (0 credits)"
+        defaultOpen
+        isLiveActive={status === "COVERT_SOS_LIVE"}
+        isSimulating={isSimulating}
+        simStep={simStep}
+        totalSimSteps={totalSimSteps}
+        onSimulateCatchphraseCab={onStartSimulation}
+        onTriggerSuddenStop={onTriggerSuddenStop}
+        onMarkSafe={onMarkSafeEnd}
+        markSafeLabel={`Mark Safe (${simStep}/${totalSimSteps})`}
+        onReset={onReset}
+      />
 
       {/* WhatsApp Alert Preview */}
       {session?.whatsappPreviewText && (

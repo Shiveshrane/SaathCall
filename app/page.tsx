@@ -4,23 +4,18 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
   AppWindow,
-  ChevronDown,
-  ChevronUp,
   Clock3,
   ExternalLink,
   EyeOff,
   Home,
   Lock,
-  Navigation,
   PhoneCall,
-  Play,
-  RotateCcw,
   ShieldCheck,
   Sparkles,
-  Square,
   UserRound,
   Users,
 } from "lucide-react";
+import DemoSimulatorDrawer from "@/components/DemoSimulatorDrawer";
 import DisguiseCoverScreen from "@/components/DisguiseCoverScreen";
 import FakeAppShortcutBuilder from "@/components/FakeAppShortcutBuilder";
 import FakeCallScreen from "@/components/FakeCallScreen";
@@ -65,8 +60,8 @@ export default function RiderHomePage() {
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
   const [armedHint, setArmedHint] = useState<string | null>(null);
-  const [simDrawerOpen, setSimDrawerOpen] = useState(false);
   const [pinModalOpen, setPinModalOpen] = useState(false);
+  const [voiceAgentEnabled, setVoiceAgentEnabled] = useState(false);
 
   const ringTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const configRef = useRef<RiderCircleConfig>(config);
@@ -75,11 +70,27 @@ export default function RiderHomePage() {
   const {
     state: sosState,
     activateLiveGpsSos,
-    startSimulatedCabSos,
+    triggerCatchphraseDemo,
+    triggerSuddenStopDemo,
     handleVoiceTurnAnalyzed,
     confirmSafeEndWithPin,
     resetSession,
   } = useCovertSosController(config, activePersonaId);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/voice-agent/config", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { enabled?: boolean } | null) => {
+        if (!cancelled && data?.enabled) {
+          setVoiceAgentEnabled(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -324,12 +335,16 @@ export default function RiderHomePage() {
                   <p className="text-xs font-semibold text-zinc-100">
                     {config.mockMode
                       ? "Mock AI Mode (0 Credits)"
-                      : "Live Sarvam AI (8-Turn Cap)"}
+                      : voiceAgentEnabled
+                        ? "Live Voice Agent (90s Cap)"
+                        : "Live Sarvam AI (8-Turn Cap)"}
                   </p>
                   <p className="text-[10px] text-zinc-500">
                     {config.mockMode
                       ? "Safe demo voice + simulated Prism"
-                      : "Saaras v4 • Prism • 105B • Bulbul v4"}
+                      : voiceAgentEnabled
+                        ? "Voice Agents (Live WS) • Prism • 105B • Bulbul"
+                        : "Saaras v4 • Prism • 105B • Bulbul v4"}
                   </p>
                 </div>
               </div>
@@ -520,77 +535,31 @@ export default function RiderHomePage() {
               </button>
             </section>
 
-            {/* Collapsible Live GPS & Demo Simulator */}
-            <section className="rounded-2xl border border-zinc-800/80 bg-zinc-950/70">
-              <button
-                type="button"
-                onClick={() => setSimDrawerOpen((v) => !v)}
-                className="flex w-full items-center justify-between px-4 py-3 text-left"
-              >
-                <div>
-                  <p className="text-xs font-semibold text-zinc-300">
-                    Live Tracking &amp; GPS Test
-                  </p>
-                  <p className="text-[10px] text-zinc-500">
-                    Stream your real phone GPS or demo route to /family/{config.circleCode}
-                  </p>
-                </div>
-                {simDrawerOpen ? (
-                  <ChevronUp className="h-4 w-4 text-zinc-500" />
-                ) : (
-                  <ChevronDown className="h-4 w-4 text-zinc-500" />
-                )}
-              </button>
-
-              {simDrawerOpen && (
-                <div className="space-y-2 border-t border-zinc-800/80 px-4 py-3">
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void activateLiveGpsSos("Manual live GPS test");
-                      }}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
-                    >
-                      <Navigation className="h-3.5 w-3.5" />
-                      Start Real Live Phone GPS
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => startSimulatedCabSos()}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-zinc-100 px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-white"
-                    >
-                      <Play className="h-3.5 w-3.5" />
-                      Simulate Mumbai Cab
-                    </button>
-                  </div>
-
-                  <div className="flex gap-2">
-                    {sosState.isCovertSosLive && (
-                      <button
-                        type="button"
-                        onClick={() => setPinModalOpen(true)}
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20"
-                      >
-                        <Square className="h-3 w-3" />
-                        Mark Safe (Enter PIN)
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void resetSession();
-                      }}
-                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      Reset
-                    </button>
-                  </div>
-                </div>
-              )}
-            </section>
+            {/* Judge-Friendly Collapsible Demo Simulator & GPS Test */}
+            <DemoSimulatorDrawer
+              title="Judge Demo Simulator & GPS Test"
+              subtitle={`Test catchphrase SOS, anomalies, or real GPS on /family/${config.circleCode}`}
+              isLiveActive={sosState.isCovertSosLive}
+              isSimulating={sosState.trackingMode === "simulated"}
+              simStep={sosState.simStep}
+              totalSimSteps={SIMULATED_CAB_ROUTE.length}
+              mockMode={config.mockMode}
+              onToggleMockMode={() => {
+                const next = { ...config, mockMode: !config.mockMode };
+                setConfig(next);
+                void handleSaveConfig(next);
+              }}
+              onStartRealGps={() => {
+                void activateLiveGpsSos("Manual live GPS test");
+              }}
+              onSimulateCatchphraseCab={triggerCatchphraseDemo}
+              onTriggerSuddenStop={triggerSuddenStopDemo}
+              onMarkSafe={() => setPinModalOpen(true)}
+              markSafeLabel="Mark Safe (Enter PIN)"
+              onReset={() => {
+                void resetSession();
+              }}
+            />
           </div>
         )}
 

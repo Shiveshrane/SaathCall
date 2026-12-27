@@ -1,6 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type {
+  ConversationAgent as SarvamConversationAgent,
+  BrowserAudioInterface as SarvamBrowserAudioInterface,
+  InteractionConfig as SarvamInteractionConfig,
+} from "@sarvam/voice-agents-sdk/browser";
 import type {
   ChatTurn,
   PersonaConfig,
@@ -9,10 +14,22 @@ import type {
 } from "@/lib/types";
 
 export const MAX_LIVE_TURNS = 8;
+export const MAX_VOICE_AGENT_SECONDS = 90;
+
 const SILENCE_MS = 1500;
 const MAX_CLIP_MS = 8000;
 const MIN_SPEECH_MS = 600;
 const MIN_RMS_FLOOR = 0.028;
+
+interface VoiceAgentConfigResponse {
+  enabled: boolean;
+  orgId?: string;
+  workspaceId?: string;
+  appId?: string;
+  version?: number;
+}
+
+type LiveEngineMode = "resolving" | "voice-agent" | "clip-fallback";
 
 interface VoiceCallEngineProps {
   riderName: string;
@@ -25,7 +42,7 @@ interface VoiceCallEngineProps {
   isHeld: boolean;
   isManualRecording?: boolean;
   covertSosEscalated: boolean;
-  /** Incrementing this counter flushes current recording (Live) or runs next mock turn (Mock) */
+  /** Incrementing this counter flushes current recording (Clip Live) or runs next mock turn (Mock) */
   manualSendSeq: number;
   /** Incrementing this counter forces a simulated Prism catchphrase turn in Mock Mode */
   simulatePrismSeq: number;
@@ -38,6 +55,27 @@ interface VoiceCallEngineProps {
     triggered: boolean;
     matchedReason: string | null;
   }) => void;
+}
+
+function mapLanguageToSarvamName(
+  code: SupportedLanguage,
+): NonNullable<SarvamInteractionConfig["initial_language_name"]> {
+  type LangName = NonNullable<SarvamInteractionConfig["initial_language_name"]>;
+  switch (code) {
+    case "hi-IN":
+      return "Hindi" as LangName;
+    case "mr-IN":
+      return "Marathi" as LangName;
+    case "ta-IN":
+      return "Tamil" as LangName;
+    case "te-IN":
+      return "Telugu" as LangName;
+    case "kn-IN":
+      return "Kannada" as LangName;
+    case "en-IN":
+    default:
+      return "English" as LangName;
+  }
 }
 
 /**
@@ -106,7 +144,8 @@ async function convertBlobToCleanUpload(
       // Fallback to clean MIME without ;codecs=...
     }
   }
-  const baseMime = (rawBlob.type || "audio/webm").split(";")[0].trim() || "audio/webm";
+  const baseMime =
+    (rawBlob.type || "audio/webm").split(";")[0].trim() || "audio/webm";
   const ext = baseMime.includes("mp4")
     ? "mp4"
     : baseMime.includes("ogg")
@@ -177,6 +216,10 @@ export default function VoiceCallEngine({
   onStatusChange,
   onTurnAnalyzed,
 }: VoiceCallEngineProps) {
+  const [liveEngineMode, setLiveEngineMode] = useState<LiveEngineMode>(
+    mockMode ? "clip-fallback" : "resolving",
+  );
+
   const isBusyRef = useRef(false);
   const isSpeakingRef = useRef(false);
   const turnCountRef = useRef(0);
@@ -184,11 +227,21 @@ export default function VoiceCallEngine({
   const turnsRef = useRef<ChatTurn[]>([]);
   const mountedRef = useRef(true);
   const stopAudioRef = useRef<(() => void) | null>(null);
+  const clipGreetingSpokenRef = useRef(false);
 
-  // Single persistent HTMLAudioElement reused across ALL turns (prevents Android autoplay blocks!)
+  // Voice Agent SDK refs
+  const agentRef = useRef<SarvamConversationAgent | null>(null);
+  const agentAudioRef = useRef<SarvamBrowserAudioInterface | null>(null);
+  const lastBotReplyRef = useRef<string>("");
+  const lastUserTranscriptRef = useRef<{ text: string; at: number }>({
+    text: "",
+    at: 0,
+  });
+
+  // Single persistent HTMLAudioElement reused across ALL clip/mock turns (prevents Android autoplay blocks!)
   const persistentAudioRef = useRef<HTMLAudioElement | null>(null);
 
-  // Live MediaRecorder + VAD refs
+  // Live clip fallback MediaRecorder + VAD refs
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -230,9 +283,10 @@ export default function VoiceCallEngine({
     onTurnAnalyzed,
   };
 
-  // Initialize one persistent HTMLAudioElement and unlock audio/VAD on any touch
+  // Initialize persistent HTMLAudioElement for Mock / Clip fallback mode
   useEffect(() => {
     if (typeof window === "undefined") return;
+    mountedRef.current = true;
     if (!persistentAudioRef.current) {
       persistentAudioRef.current = new Audio();
       persistentAudioRef.current.preload = "auto";
@@ -245,7 +299,9 @@ export default function VoiceCallEngine({
     };
     window.addEventListener("pointerdown", unlockOnGesture, { passive: true });
     return () => {
+      mountedRef.current = false;
       window.removeEventListener("pointerdown", unlockOnGesture);
+      stopAudioRef.current?.();
       const el = persistentAudioRef.current;
       if (el) {
         try {
@@ -258,12 +314,27 @@ export default function VoiceCallEngine({
     };
   }, []);
 
-  // Live-adjust volume immediately whenever user toggles Speaker ON/OFF
+  // Live-adjust volume immediately whenever user toggles Speaker or Hold
   useEffect(() => {
+    const vol = isHeld ? 0.0 : isSpeaker ? 1.0 : 0.22;
     if (persistentAudioRef.current) {
-      persistentAudioRef.current.volume = isSpeaker ? 1.0 : 0.22;
+      persistentAudioRef.current.volume = vol;
     }
-  }, [isSpeaker]);
+    if (agentAudioRef.current) {
+      agentAudioRef.current.setOutputGain(isHeld ? 0.0 : isSpeaker ? 1.0 : 0.25);
+    }
+  }, [isSpeaker, isHeld]);
+
+  // Live-sync Mute / Hold state into the Sarvam Voice Agent WebSocket
+  useEffect(() => {
+    const agent = agentRef.current;
+    if (!agent || !agent.isConnected()) return;
+    if (isMuted || isHeld) {
+      agent.mute();
+    } else {
+      agent.unmute();
+    }
+  }, [isMuted, isHeld]);
 
   const playOnPersistentAudio = useCallback(
     (
@@ -291,7 +362,6 @@ export default function VoiceCallEngine({
       const safetyTimer = setTimeout(done, 15_000);
 
       try {
-        // Use Blob URL (more reliable than huge data: URIs on mobile Chrome)
         const binary = atob(base64);
         const bytes = new Uint8Array(binary.length);
         for (let i = 0; i < binary.length; i += 1) {
@@ -302,7 +372,7 @@ export default function VoiceCallEngine({
 
         audio.pause();
         audio.src = objectUrl;
-        audio.volume = Math.max(0.05, Math.min(1, volume));
+        audio.volume = Math.max(0, Math.min(1, volume));
         audio.onplay = onStart;
         audio.onended = done;
         audio.onerror = done;
@@ -344,14 +414,14 @@ export default function VoiceCallEngine({
         persona: p,
         language: lang,
         isSpeaker: spkOn,
+        isHeld: held,
         onSpeakingChange: setSpk,
       } = propsRef.current;
-      const targetVolume = spkOn ? 1.0 : 0.22;
+      const targetVolume = held ? 0.0 : spkOn ? 1.0 : 0.22;
 
       const finish = () => {
         isSpeakingRef.current = false;
         if (mountedRef.current) setSpk(false);
-        // Reset recorder to a brand-new clean clip right after AI finishes speaking
         const rec = mediaRecorderRef.current;
         if (rec && rec.state === "recording") {
           hasSpeechRef.current = false;
@@ -487,6 +557,59 @@ export default function VoiceCallEngine({
     [speakLine],
   );
 
+  // Silent background Sarvam Prism scoring for live Voice Agent utterances
+  const analyzeTranscriptWithPrism = useCallback(async (transcript: string) => {
+    const clean = transcript.trim();
+    if (clean.length < 2) return;
+
+    // Deduplicate identical partial/repeated transcripts within 5s
+    const norm = clean.toLowerCase();
+    const nowMs = Date.now();
+    if (
+      lastUserTranscriptRef.current.text === norm &&
+      nowMs - lastUserTranscriptRef.current.at < 5000
+    ) {
+      return;
+    }
+    lastUserTranscriptRef.current = { text: norm, at: nowMs };
+
+    try {
+      const {
+        riderName: name,
+        catchphrases: phrases,
+        onTurnAnalyzed: reportTurn,
+      } = propsRef.current;
+
+      const res = await fetch("/api/prism", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          transcript: clean,
+          catchphrases: phrases,
+          riderName: name,
+        }),
+      });
+      if (!res.ok || !mountedRef.current) return;
+
+      const pData = (await res.json()) as {
+        score?: PrismScore;
+        triggered?: boolean;
+        matchedReason?: string | null;
+      };
+      if (!pData.score) return;
+
+      reportTurn({
+        transcript: clean,
+        reply: lastBotReplyRef.current || "",
+        prism: pData.score,
+        triggered: Boolean(pData.triggered),
+        matchedReason: pData.matchedReason ?? null,
+      });
+    } catch {
+      // Never interrupt the live voice stream if Prism fails transiently
+    }
+  }, []);
+
   const processLiveAudioClip = useCallback(
     async (rawBlob: Blob) => {
       if (isBusyRef.current || !mountedRef.current) return;
@@ -505,14 +628,14 @@ export default function VoiceCallEngine({
           onTurnAnalyzed: reportTurn,
         } = propsRef.current;
 
-        // Convert to clean 16kHz mono WAV (or clean MIME without ;codecs=opus) for Saaras v4
-        propsRef.current.onStatusChange?.(`stt: uploading (${Math.round(rawBlob.size / 1024)}KB)`);
+        propsRef.current.onStatusChange?.(
+          `stt: uploading (${Math.round(rawBlob.size / 1024)}KB)`,
+        );
         const { blob: uploadBlob, filename } = await convertBlobToCleanUpload(
           rawBlob,
           audioCtxRef.current,
         );
 
-        // 1. STT via Sarvam Saaras v4 (codemix)
         const form = new FormData();
         form.append("file", uploadBlob, filename);
         form.append("languageCode", p.language || lang);
@@ -524,7 +647,9 @@ export default function VoiceCallEngine({
         if (!sttRes.ok) {
           const errText = await sttRes.text().catch(() => "");
           console.warn("[VoiceCallEngine] STT failed:", sttRes.status, errText);
-          propsRef.current.onStatusChange?.(`stt err ${sttRes.status}: ${errText.slice(0, 40)}`);
+          propsRef.current.onStatusChange?.(
+            `stt err ${sttRes.status}: ${errText.slice(0, 40)}`,
+          );
           return;
         }
 
@@ -534,11 +659,11 @@ export default function VoiceCallEngine({
           propsRef.current.onStatusChange?.("stt: no speech heard");
           return;
         }
-        // Only count real non-empty spoken turns toward the 8-turn cap
         turnCountRef.current += 1;
-        propsRef.current.onStatusChange?.(`prism+chat: "${transcript.slice(0, 26)}"`);
+        propsRef.current.onStatusChange?.(
+          `prism+chat: "${transcript.slice(0, 26)}"`,
+        );
 
-        // 2. Parallel Sarvam Prism + Sarvam 105B Conversations
         const [prismRes, chatRes] = await Promise.all([
           fetch("/api/prism", {
             method: "POST",
@@ -587,8 +712,6 @@ export default function VoiceCallEngine({
           if (pData.score) prism = pData.score;
           triggered = Boolean(pData.triggered);
           matchedReason = pData.matchedReason ?? null;
-        } else {
-          console.warn("[VoiceCallEngine] Prism error:", prismRes.status);
         }
 
         let reply =
@@ -614,7 +737,6 @@ export default function VoiceCallEngine({
 
         reportTurn({ transcript, reply, prism, triggered, matchedReason });
 
-        // 3. Speak decoy response via Sarvam Bulbul v4 Flash on the persistent audio player
         propsRef.current.onStatusChange?.(
           `tts: speaking (turn ${turnCountRef.current}/${MAX_LIVE_TURNS})`,
         );
@@ -631,9 +753,195 @@ export default function VoiceCallEngine({
     [speakLine],
   );
 
-  // Opening greeting on mount
+  // Path 1: Try Sarvam Voice Agents (real-time sub-second WebSocket) in Live Mode;
+  // automatically fall back to Path 2 (Saaras v4 + 105B + Bulbul v4 Flash clip pipeline) if unconfigured or fails.
   useEffect(() => {
-    mountedRef.current = true;
+    if (mockMode) {
+      setLiveEngineMode("clip-fallback");
+      return;
+    }
+
+    let cancelled = false;
+    let activeAgent: SarvamConversationAgent | null = null;
+    let capTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const bootVoiceAgentOrFallback = async () => {
+      setLiveEngineMode("resolving");
+      propsRef.current.onStatusChange?.("agent: checking config...");
+
+      let cfg: VoiceAgentConfigResponse | null = null;
+      try {
+        const res = await fetch("/api/voice-agent/config", {
+          cache: "no-store",
+        });
+        if (res.ok) {
+          cfg = (await res.json()) as VoiceAgentConfigResponse;
+        }
+      } catch {
+        // Fall through to clip mode
+      }
+
+      if (cancelled) return;
+
+      if (!cfg?.enabled || !cfg.orgId || !cfg.workspaceId || !cfg.appId) {
+        propsRef.current.onStatusChange?.("agent: not configured -> clip mode");
+        setLiveEngineMode("clip-fallback");
+        return;
+      }
+
+      try {
+        propsRef.current.onStatusChange?.("agent: connecting...");
+        const sdk = await import("@sarvam/voice-agents-sdk/browser");
+        if (cancelled) return;
+
+        const {
+          riderName: rName,
+          persona: p,
+          language: lang,
+          isSpeaker: spkOn,
+          isHeld: held,
+        } = propsRef.current;
+
+        const audioInterface = new sdk.BrowserAudioInterface(16000, {
+          outputGain: held ? 0.0 : spkOn ? 1.0 : 0.25,
+          outputLevelCallback: (level) => {
+            if (!mountedRef.current) return;
+            const speaking = level.rms > 0.015;
+            if (speaking && !isSpeakingRef.current) {
+              isSpeakingRef.current = true;
+              propsRef.current.onSpeakingChange(true);
+            }
+          },
+        });
+        agentAudioRef.current = audioInterface;
+
+        const agent = new sdk.ConversationAgent({
+          apiKey: "",
+          baseUrl: "/api/voice-agent/",
+          config: {
+            org_id: cfg.orgId,
+            workspace_id: cfg.workspaceId,
+            app_id: cfg.appId,
+            ...(cfg.version !== undefined ? { version: cfg.version } : {}),
+            user_identifier: `rider-${Math.random().toString(36).slice(2, 10)}`,
+            user_identifier_type: "custom",
+            interaction_type: sdk.InteractionType.CALL,
+            input_sample_rate: 16000,
+            output_sample_rate: 16000,
+            agent_variables: {
+              rider_name: rName,
+              persona_name: p.displayName,
+              relation: p.relationLabel,
+              reassurance_line: p.covertReassuranceLine,
+            },
+            initial_language_name: mapLanguageToSarvamName(p.language || lang),
+            initial_bot_message: p.openingLine,
+          },
+          audioInterface,
+          stateCallback: (nextState) => {
+            if (!mountedRef.current) return;
+            if (nextState === sdk.AgentState.SPEAKING) {
+              isSpeakingRef.current = true;
+              propsRef.current.onSpeakingChange(true);
+              propsRef.current.onStatusChange?.("agent: speaking (live ws)");
+            } else if (nextState === sdk.AgentState.LISTENING) {
+              isSpeakingRef.current = false;
+              propsRef.current.onSpeakingChange(false);
+              propsRef.current.onStatusChange?.("agent: live (sub-second)");
+            } else if (nextState === sdk.AgentState.ERROR) {
+              isSpeakingRef.current = false;
+              propsRef.current.onSpeakingChange(false);
+              propsRef.current.onStatusChange?.("agent: ws error");
+            }
+          },
+          transcriptCallback: async (msg) => {
+            if (!mountedRef.current) return;
+            const role = String(msg.role || "").toLowerCase();
+            const content = String(msg.content || "").trim();
+            if (!content) return;
+            if (role === "bot" || role === "assistant") {
+              lastBotReplyRef.current = content;
+              return;
+            }
+            if (role === "user") {
+              propsRef.current.onStatusChange?.(
+                `agent prism: "${content.slice(0, 24)}"`,
+              );
+              await analyzeTranscriptWithPrism(content);
+            }
+          },
+          endCallback: async () => {
+            if (!mountedRef.current) return;
+            isSpeakingRef.current = false;
+            propsRef.current.onSpeakingChange(false);
+          },
+        });
+
+        activeAgent = agent;
+        agentRef.current = agent;
+        await agent.start();
+
+        const connected = await agent.waitForConnect(12);
+        if (!connected) {
+          throw new Error("Voice Agent WebSocket connect timeout");
+        }
+        if (cancelled) {
+          await agent.stop();
+          return;
+        }
+
+        if (propsRef.current.isMuted || propsRef.current.isHeld) {
+          agent.mute();
+        }
+        setLiveEngineMode("voice-agent");
+        propsRef.current.onStatusChange?.("agent: live (sub-second)");
+
+        // Hard 90-second billing guardrail to protect hackathon credits
+        capTimer = setTimeout(() => {
+          propsRef.current.onStatusChange?.("agent: 90s credit cap reached");
+          void agent.stop().catch(() => {});
+        }, MAX_VOICE_AGENT_SECONDS * 1000);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "agent failed";
+        console.warn("[VoiceCallEngine] Voice Agent fallback:", msg);
+        if (activeAgent) {
+          await activeAgent.stop().catch(() => {});
+          activeAgent = null;
+        }
+        agentRef.current = null;
+        agentAudioRef.current = null;
+        if (!cancelled) {
+          propsRef.current.onStatusChange?.(
+            `agent fallback -> clip (${msg.slice(0, 28)})`,
+          );
+          setLiveEngineMode("clip-fallback");
+        }
+      }
+    };
+
+    void bootVoiceAgentOrFallback();
+
+    return () => {
+      cancelled = true;
+      if (capTimer) clearTimeout(capTimer);
+      agentAudioRef.current = null;
+      const toStop = activeAgent || agentRef.current;
+      agentRef.current = null;
+      if (toStop) {
+        void toStop.stop().catch(() => {});
+      }
+      isSpeakingRef.current = false;
+      propsRef.current.onSpeakingChange(false);
+    };
+  }, [mockMode, analyzeTranscriptWithPrism]);
+
+  // Opening greeting for Mock Mode and Clip Fallback Mode only
+  // (Voice Agent Mode speaks initial_bot_message automatically over WebSocket)
+  useEffect(() => {
+    if (!mockMode && liveEngineMode !== "clip-fallback") return;
+    if (clipGreetingSpokenRef.current) return;
+    clipGreetingSpokenRef.current = true;
+
     const greetingTimer = setTimeout(() => {
       if (mountedRef.current) {
         void speakLine(propsRef.current.persona.openingLine);
@@ -641,20 +949,19 @@ export default function VoiceCallEngine({
     }, 350);
 
     return () => {
-      mountedRef.current = false;
       clearTimeout(greetingTimer);
-      stopAudioRef.current?.();
     };
-  }, [speakLine]);
+  }, [mockMode, liveEngineMode, speakLine]);
 
-  // Live Mode MediaRecorder + Web Audio silence-detection VAD (1.4s silence / 7.5s cap)
+  // Path 2: Live Mode MediaRecorder + Web Audio silence-detection VAD (only when clip-fallback is active)
   useEffect(() => {
-    if (mockMode) return;
+    if (mockMode || liveEngineMode !== "clip-fallback") return;
     if (
       typeof window === "undefined" ||
       !navigator.mediaDevices?.getUserMedia ||
       typeof MediaRecorder === "undefined"
     ) {
+      propsRef.current.onStatusChange?.("mic: unavailable in browser");
       return;
     }
 
@@ -742,8 +1049,6 @@ export default function VoiceCallEngine({
           const source = audioCtx.createMediaStreamSource(stream);
           const analyser = audioCtx.createAnalyser();
           analyser.fftSize = 1024;
-          // CRITICAL for Android Chrome: connect AnalyserNode to a 0-gain sink -> destination
-          // so Chromium's audio render thread actually pulls microphone frames!
           const silentGain = audioCtx.createGain();
           silentGain.gain.value = 0;
           source.connect(analyser);
@@ -780,7 +1085,6 @@ export default function VoiceCallEngine({
             const rms = Math.sqrt(sumSq / buf.length);
             const now = Date.now();
 
-            // Adaptive ambient noise floor so fan/AC hum never falsely triggers STT
             const dynamicThreshold = Math.max(
               MIN_RMS_FLOOR,
               noiseFloorRef.current * 2.4,
@@ -802,7 +1106,6 @@ export default function VoiceCallEngine({
               );
             }
 
-            // While user is explicitly holding/toggling Record, don't auto-cut early
             if (propsRef.current.isManualRecording) {
               if (now - recStartedAtRef.current >= MAX_CLIP_MS) {
                 forceSubmitRef.current = true;
@@ -839,9 +1142,7 @@ export default function VoiceCallEngine({
         startRecordingCycle();
       } catch (err) {
         console.warn("[VoiceCallEngine] Mic permission/init error:", err);
-        propsRef.current.onStatusChange?.(
-          `mic err: ${err instanceof Error ? err.message.slice(0, 35) : "denied"}`,
-        );
+        propsRef.current.onStatusChange?.("mic: permission denied");
       }
     };
 
@@ -862,14 +1163,14 @@ export default function VoiceCallEngine({
       stream?.getTracks().forEach((t) => t.stop());
       audioCtx?.close().catch(() => {});
     };
-  }, [mockMode, processLiveAudioClip]);
+  }, [mockMode, liveEngineMode, processLiveAudioClip]);
 
-  // Explicit Record toggle start: reset recorder to a clean fresh clip when turned ON
+  // Explicit Record toggle start (clip fallback mode)
   const prevManualRecRef = useRef(isManualRecording);
   useEffect(() => {
     if (isManualRecording === prevManualRecRef.current) return;
     prevManualRecRef.current = isManualRecording;
-    if (propsRef.current.mockMode) return;
+    if (propsRef.current.mockMode || liveEngineMode !== "clip-fallback") return;
 
     const rec = mediaRecorderRef.current;
     if (isManualRecording && rec && rec.state === "recording" && !isBusyRef.current) {
@@ -881,7 +1182,7 @@ export default function VoiceCallEngine({
         // ignore
       }
     }
-  }, [isManualRecording]);
+  }, [isManualRecording, liveEngineMode]);
 
   // Manual tap-to-send override (Avatar or finishing Record)
   const prevManualRef = useRef(manualSendSeq);
@@ -898,12 +1199,14 @@ export default function VoiceCallEngine({
       return;
     }
 
+    if (liveEngineMode !== "clip-fallback") return;
+
     const rec = mediaRecorderRef.current;
     if (rec && rec.state === "recording" && !isBusyRef.current) {
       forceSubmitRef.current = true;
       rec.stop();
     }
-  }, [manualSendSeq, runMockTurn]);
+  }, [manualSendSeq, liveEngineMode, runMockTurn]);
 
   // Explicit simulated Prism catchphrase trigger (from Keypad dtmf_test)
   const prevSimRef = useRef(simulatePrismSeq);

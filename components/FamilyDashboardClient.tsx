@@ -125,15 +125,100 @@ export default function FamilyDashboardClient({
     setIsSimulating(true);
     simIndexRef.current = 0;
     setSimStep(1);
-    pushWaypoint(0, true);
+    void pushWaypoint(0, true);
+
+    // Also attach a realistic Sarvam Prism catchphrase escalation so judges see Prism bars immediately
+    const now = new Date().toISOString();
+    setTimeout(() => {
+      void fetch("/api/sos/stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          circleCode,
+          action: "APPEND_EVENT",
+          prismEscalated: true,
+          triggerReason:
+            'Sarvam Prism (Demo): Secret catchphrase matched ("blue file bag mein hai")',
+          prism: {
+            safePhraseTriggered: 0.96,
+            distressProbability: 0.88,
+            urgencyLevel: 9.1,
+            timestamp: now,
+          },
+          event: {
+            type: "SOS_TRIGGERED",
+            title:
+              'Sarvam Prism (Demo): Catchphrase matched ("blue file bag mein hai")',
+            detail:
+              'Heard: "Haan papa, woh blue file bag mein hai, bas 10 minute mein pahunch rahi hoon."',
+            timestamp: now,
+            prism: {
+              safePhraseTriggered: 0.96,
+              distressProbability: 0.88,
+              urgencyLevel: 9.1,
+              timestamp: now,
+            },
+          },
+        }),
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { session?: SosSessionState } | null) => {
+          if (data?.session) setSession(data.session);
+        })
+        .catch(() => {});
+    }, 300);
 
     if (simIntervalRef.current) clearInterval(simIntervalRef.current);
     simIntervalRef.current = setInterval(() => {
       simIndexRef.current =
         (simIndexRef.current + 1) % SIMULATED_CAB_ROUTE.length;
       setSimStep(simIndexRef.current + 1);
-      pushWaypoint(simIndexRef.current, false);
+      void pushWaypoint(simIndexRef.current, false);
     }, 3000);
+  };
+
+  const handleTriggerSuddenStop = async () => {
+    const wp =
+      SIMULATED_CAB_ROUTE[simIndexRef.current % SIMULATED_CAB_ROUTE.length];
+    const now = new Date().toISOString();
+    const base = session?.currentLocation ?? wp.point;
+
+    try {
+      const res = await fetch("/api/sos/stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          circleCode,
+          action: "LOCATION_UPDATE",
+          status: "COVERT_SOS_LIVE",
+          activePersona: session?.activePersona ?? "papa",
+          location: {
+            ...base,
+            speedKmh: 0,
+            batteryPct: base.batteryPct !== null ? Math.min(base.batteryPct, 14) : 14,
+            timestamp: now,
+            address: base.address || "Western Express Hwy Flyover (Unscheduled Stop)",
+          },
+          anomalies: ["SUDDEN_STOP", "ROUTE_DEVIATION", "LOW_BATTERY"],
+          event: {
+            type: "ANOMALY",
+            title: "Sudden Stop + Route Deviation Detected (Demo)",
+            detail: "Vehicle halted off-route for > 90s • Battery low (14%)",
+            timestamp: now,
+          },
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          session: SosSessionState;
+          storage: StorageBackend;
+        };
+        setSession(data.session);
+        setStorage(data.storage);
+      }
+    } catch {
+      // ignore
+    }
   };
 
   const handleMarkSafeEnd = async () => {
@@ -246,6 +331,7 @@ export default function FamilyDashboardClient({
             simStep={simStep}
             totalSimSteps={SIMULATED_CAB_ROUTE.length}
             onStartSimulation={handleStartSimulation}
+            onTriggerSuddenStop={handleTriggerSuddenStop}
             onMarkSafeEnd={handleMarkSafeEnd}
             onReset={handleReset}
           />

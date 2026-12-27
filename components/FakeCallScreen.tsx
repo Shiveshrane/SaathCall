@@ -153,8 +153,11 @@ export default function FakeCallScreen({
         <h1 className="mt-4 text-3xl font-semibold tracking-tight text-white">
           {persona.displayName}
         </h1>
-        <p className="mt-1 text-xs text-zinc-400">
-          Mobile • {persona.phoneDisplay}
+        <p className="mt-1 flex items-center justify-center gap-1.5 text-xs text-zinc-400">
+          <span>Mobile • {persona.phoneDisplay}</span>
+          <span className="rounded border border-zinc-700/80 bg-zinc-900/80 px-1 py-0.5 font-mono text-[9px] font-medium tracking-wider text-zinc-400">
+            HD
+          </span>
         </p>
 
         {/* CRITICAL COVERT UX: ONLY a subtle 6px dim-green dot next to timer */}

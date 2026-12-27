@@ -442,6 +442,80 @@ export function useCovertSosController(
     });
   }, [postStream, stopAllStreams]);
 
+  const triggerCatchphraseDemo = useCallback(() => {
+    const cfg = configRef.current;
+    const phrase = cfg.catchphrases[0] || "blue file bag mein hai";
+    const now = new Date().toISOString();
+    const score: PrismScore = {
+      safePhraseTriggered: 0.96,
+      distressProbability: 0.88,
+      urgencyLevel: 9.1,
+      timestamp: now,
+    };
+
+    startSimulatedCabSos(
+      `Sarvam Prism (Demo): Secret catchphrase matched ("${phrase}")`,
+    );
+    setIsPrismEscalated(true);
+    setLatestPrism(score);
+
+    setTimeout(() => {
+      void postStream({
+        circleCode: configRef.current.circleCode,
+        action: "APPEND_EVENT",
+        prism: score,
+        prismEscalated: true,
+        triggerReason: `Sarvam Prism (Demo): Catchphrase detected ("${phrase}")`,
+        event: {
+          type: "SOS_TRIGGERED",
+          title: `Sarvam Prism (Demo): Catchphrase matched ("${phrase}")`,
+          detail: `Heard: "Haan papa, woh ${phrase}, bas 10 minute mein pahunch rahi hoon."`,
+          timestamp: now,
+          prism: score,
+        },
+      });
+    }, 350);
+  }, [postStream, startSimulatedCabSos]);
+
+  const triggerSuddenStopDemo = useCallback(() => {
+    const cfg = configRef.current;
+    const now = new Date().toISOString();
+    const base =
+      lastLocationRef.current ??
+      ({
+        ...SIMULATED_CAB_ROUTE[
+          Math.min(simIndexRef.current, SIMULATED_CAB_ROUTE.length - 1)
+        ].point,
+        timestamp: now,
+      } satisfies TelemetryPoint);
+
+    const stopPoint: TelemetryPoint = {
+      ...base,
+      speedKmh: 0,
+      batteryPct: base.batteryPct !== null ? Math.min(base.batteryPct, 14) : 14,
+      timestamp: now,
+      address: base.address || "Western Express Hwy Flyover (Unscheduled Stop)",
+    };
+
+    setLastLocation(stopPoint);
+    setIsCovertSosLive(true);
+
+    void postStream({
+      circleCode: cfg.circleCode,
+      action: "LOCATION_UPDATE",
+      status: "COVERT_SOS_LIVE",
+      activePersona: personaRef.current,
+      location: stopPoint,
+      anomalies: ["SUDDEN_STOP", "ROUTE_DEVIATION", "LOW_BATTERY"],
+      event: {
+        type: "ANOMALY",
+        title: "Sudden Stop + Route Deviation Detected (Demo)",
+        detail: "Vehicle halted off-route for > 90s • Battery low (14%)",
+        timestamp: now,
+      },
+    });
+  }, [postStream]);
+
   return {
     state: {
       isCovertSosLive,
@@ -457,6 +531,8 @@ export function useCovertSosController(
     } satisfies CovertSosState,
     activateLiveGpsSos,
     startSimulatedCabSos,
+    triggerCatchphraseDemo,
+    triggerSuddenStopDemo,
     handleVoiceTurnAnalyzed,
     confirmSafeEndWithPin,
     resetSession,
