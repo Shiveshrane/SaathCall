@@ -921,9 +921,52 @@ export async function sarvamDocumentScan(params: {
 }
 
 /* ============================================================================
- * 7. Sarvam Dictate — POST /v2/dictate (dictate-v1 with style + output_rules)
+ * 7. Sarvam Dictate — POST /v2/dictate (with Saaras + Sarvam 105B fallback)
  *    Converts post-ride Hinglish/regional voice notes into clean 112-ready reports.
  * ========================================================================== */
+async function structureIncidentWithSarvam105B(
+  rawTranscript: string,
+  apiKey: string,
+): Promise<Record<string, unknown> | null> {
+  if (!rawTranscript.trim()) return null;
+  try {
+    const res = await fetchWithTimeout(
+      `${SARVAM_BASE_URL}/v1/chat/completions`,
+      {
+        method: "POST",
+        headers: {
+          "api-subscription-key": apiKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "sarvam-105b",
+          temperature: 0.1,
+          max_tokens: 280,
+          messages: [
+            {
+              role: "system",
+              content:
+                'Convert the rider safety voice note into strict JSON ONLY with keys: {"summary":"clear 2-sentence English summary","vehicle_or_plate":"plate or cab/auto description or empty","location_mentioned":"area/road/landmark or empty","time_mentioned":"time mentioned or empty","severity":"LOW|MEDIUM|HIGH","police_112_message":"concise report ready to share with family or 112"}. No markdown.',
+            },
+            { role: "user", content: rawTranscript },
+          ],
+        }),
+      },
+      12_000,
+    );
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => ({}))) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const content = data.choices?.[0]?.message?.content?.trim() || "";
+    const jsonMatch = content.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) return null;
+    return JSON.parse(jsonMatch[0]) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
 export async function sarvamDictateIncident(params: {
   audioBlob: Blob;
   filename: string;
@@ -933,56 +976,80 @@ export async function sarvamDictateIncident(params: {
   if (!apiKey) throw new Error("SARVAM_API_KEY is not configured");
 
   const rawMime =
-    (params.audioBlob.type || "audio/wav").split(";")[0].trim() || "audio/wav";
+    (params.audioBlob.type || "audio/mp4").split(";")[0].trim() || "audio/mp4";
   const bytes = await params.audioBlob.arrayBuffer();
   const cleanBlob = new Blob([bytes], { type: rawMime });
+  const lang = params.languageCode || "hi-IN";
 
-  const form = new FormData();
-  form.append("file", cleanBlob, params.filename || "incident.wav");
-  form.append("model", "dictate-v1");
-  form.append("language_code", params.languageCode || "hi-IN");
-  form.append(
-    "style",
-    JSON.stringify({
-      preset: "clean",
-      rules: "Keep proper nouns, vehicle numbers, and road names accurate and clear.",
-    }),
-  );
-  form.append(
-    "output_rules",
-    JSON.stringify({
-      summary: "Clear 2-sentence incident summary in English",
-      vehicle_or_plate: "Vehicle license plate or cab/auto description, or empty string",
-      location_mentioned: "Street, landmark, or area mentioned, or empty string",
-      time_mentioned: "Time mentioned or empty string",
-      severity: "LOW, MEDIUM, or HIGH",
-      police_112_message: "Concise structured report ready to copy/share with family or 112",
-    }),
-  );
+  const callDictate = (withFormatting: boolean) => {
+    const form = new FormData();
+    form.append("file", cleanBlob, params.filename || "incident.m4a");
+    form.append("language_code", lang);
+    if (withFormatting) {
+      form.append(
+        "style",
+        JSON.stringify({
+          preset: "clean",
+          rules: "Keep proper nouns, vehicle numbers, and road names accurate and clear.",
+        }),
+      );
+      // Per Sarvam /v2/dictate spec, output_rules is a plain text instruction string
+      form.append(
+        "output_rules",
+        'Return a JSON object with keys: summary (clear 2-sentence English incident summary), vehicle_or_plate, location_mentioned, time_mentioned, severity (LOW, MEDIUM, or HIGH), and police_112_message (concise 112/family safety report).',
+      );
+    }
+    return fetchWithTimeout(
+      `${SARVAM_BASE_URL}/v2/dictate`,
+      {
+        method: "POST",
+        headers: { "api-subscription-key": apiKey },
+        body: form,
+      },
+      20_000,
+    );
+  };
 
-  const res = await fetchWithTimeout(
-    `${SARVAM_BASE_URL}/v2/dictate`,
-    {
-      method: "POST",
-      headers: { "api-subscription-key": apiKey },
-      body: form,
-    },
-    22_000,
-  );
+  let data: Record<string, unknown> = {};
+  let rawTranscript = "";
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(`Sarvam Dictate failed (HTTP ${res.status}): ${errText.slice(0, 240)}`);
+  // Attempt 1: /v2/dictate with style + plain-text output_rules
+  let res = await callDictate(true);
+  // Attempt 2: /v2/dictate minimal (file + language_code only) if formatting params rejected
+  if (!res.ok && (res.status === 400 || res.status === 422)) {
+    res = await callDictate(false);
   }
 
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  const rawTranscript = String(
-    data.transcript ?? data.text ?? data.output ?? "",
-  ).trim();
+  if (res.ok) {
+    data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    rawTranscript = String(
+      data.transcript ?? data.text ?? data.dictated_text ?? data.output ?? "",
+    ).trim();
+  } else {
+    // Attempt 3: Fall back cleanly to Saaras STT so recording NEVER fails
+    try {
+      const stt = await sarvamStt({
+        audioBlob: cleanBlob,
+        filename: params.filename || "incident.m4a",
+        languageCode: lang,
+      });
+      rawTranscript = (stt.transcript || "").trim();
+    } catch (sttErr) {
+      const errText = await res.text().catch(() => "");
+      throw new Error(
+        `Sarvam Dictate failed (HTTP ${res.status}): ${errText.slice(0, 160) || (sttErr instanceof Error ? sttErr.message : "")}`,
+      );
+    }
+  }
+
+  if (!rawTranscript) {
+    throw new Error("Could not hear speech in recording. Try speaking closer to the mic.");
+  }
 
   // Attempt to parse structured output from output_rules if present
   let parsed: Record<string, unknown> = {};
-  const structuredCandidate = data.output ?? data.structured_output ?? data.result ?? data.text;
+  const structuredCandidate =
+    data.output ?? data.structured_output ?? data.result ?? data.text ?? data.dictated_text;
   if (structuredCandidate && typeof structuredCandidate === "object") {
     parsed = structuredCandidate as Record<string, unknown>;
   } else if (typeof structuredCandidate === "string") {
@@ -991,8 +1058,16 @@ export async function sarvamDictateIncident(params: {
       try {
         parsed = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
       } catch {
-        // Use plain transcript fallback
+        // Structure with Sarvam 105B below
       }
+    }
+  }
+
+  // If Dictate returned plain cleaned text (or Saaras fallback ran), structure via Sarvam 105B
+  if (!readStringField(parsed, ["summary"])) {
+    const llmParsed = await structureIncidentWithSarvam105B(rawTranscript, apiKey);
+    if (llmParsed) {
+      parsed = { ...parsed, ...llmParsed };
     }
   }
 
@@ -1023,7 +1098,7 @@ export async function sarvamDictateIncident(params: {
   return {
     id: `inc-${Date.now()}`,
     createdAt: new Date().toISOString(),
-    language: params.languageCode || "hi-IN",
+    language: lang,
     rawTranscript: rawTranscript || summary,
     summary,
     vehicleOrPlate,

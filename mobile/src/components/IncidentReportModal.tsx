@@ -94,7 +94,9 @@ export default function IncidentReportModal({
         error?: string;
       };
       if (!res.ok || !data.report) {
-        setError(data.error || "Could not format voice report.");
+        setError(
+          data.error || `Could not format voice report (HTTP ${res.status}).`,
+        );
         return;
       }
 
@@ -117,8 +119,12 @@ export default function IncidentReportModal({
     if (!rec) return;
     try {
       await rec.stop();
+      // Give iOS AVAudioRecorder a brief moment to finalize the .m4a file header
+      await new Promise((r) => setTimeout(r, 150));
       if (rec.uri) {
         await submitDictate(rec.uri, false);
+      } else {
+        setError("No audio file was saved. Try recording for at least 2 seconds.");
       }
     } catch {
       setError("Could not finish recording.");
