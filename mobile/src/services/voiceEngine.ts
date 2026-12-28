@@ -2,7 +2,6 @@ import {
   AgentState,
   ConversationAgent,
   InteractionType,
-  RNAudioInterface,
   type InteractionConfig,
 } from "@sarvam/voice-agents-sdk/react-native";
 import Constants, { ExecutionEnvironment } from "expo-constants";
@@ -18,6 +17,7 @@ import {
 import { File, Paths } from "expo-file-system";
 import * as Speech from "expo-speech";
 import { API_BASE_URL } from "../constants/defaults";
+import { SaathCallNativeAudioInterface } from "./nativeAudioInterface";
 import type {
   CallSafetyMode,
   PersonaConfig,
@@ -107,6 +107,7 @@ export class HybridVoiceSession {
     unmute: () => void;
     isConnected: () => boolean;
   } | null = null;
+  private nativeAudio: SaathCallNativeAudioInterface | null = null;
   private capTimer: ReturnType<typeof setTimeout> | null = null;
   private lastBotReply = "";
   private lastUserTranscript = { text: "", at: 0 };
@@ -171,7 +172,11 @@ export class HybridVoiceSession {
       this.opts.onStatusChange("agent: connecting (native)...");
       if (this.stopped) return true;
 
-      const audioInterface = new RNAudioInterface(16000);
+      const audioInterface = new SaathCallNativeAudioInterface(
+        16000,
+        this.isSpeaker,
+      );
+      this.nativeAudio = audioInterface;
       const agent = new ConversationAgent({
         apiKey: "",
         baseUrl: `${API_BASE_URL}/api/voice-agent/`,
@@ -313,6 +318,7 @@ export class HybridVoiceSession {
 
   setHeld(held: boolean): void {
     this.isHeld = held;
+    this.nativeAudio?.setHeld(held);
     if (this.player) {
       this.player.volume = held ? 0 : 1.0;
     }
@@ -324,6 +330,7 @@ export class HybridVoiceSession {
 
   setSpeaker(speaker: boolean): void {
     this.isSpeaker = speaker;
+    this.nativeAudio?.setSpeaker(speaker);
     if (this.player && !this.isHeld) {
       this.player.volume = 1.0;
     }
@@ -651,6 +658,7 @@ export class HybridVoiceSession {
       }
       this.nativeAgent = null;
     }
+    this.nativeAudio = null;
     this.opts.onSpeakingChange(false);
   }
 }
