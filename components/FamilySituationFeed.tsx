@@ -659,10 +659,15 @@ export default function FamilySituationFeed({
                   const mockPrefix: Record<SupportedLanguage, string> = {
                     "hi-IN": "हिन्दी",
                     "mr-IN": "मराठी",
+                    "en-IN": "EN",
+                    "gu-IN": "ગુજરાતી",
+                    "bn-IN": "বাংলা",
                     "ta-IN": "தமிழ்",
                     "te-IN": "తెలుగు",
                     "kn-IN": "ಕನ್ನಡ",
-                    "en-IN": "EN",
+                    "ml-IN": "മലയാളം",
+                    "pa-IN": "ਪੰਜਾਬੀ",
+                    "or-IN": "ଓଡ଼ିଆ",
                   };
                   const map: Record<string, string> = {};
                   for (const ev of visible) {

@@ -59,6 +59,7 @@ export default function DisguiseAppShell({
   const [failPhase, setFailPhase] = useState<FailPhase>("SPLASH");
   const [callStage, setCallStage] = useState<CallStage>("NONE");
   const [pinModalOpen, setPinModalOpen] = useState(false);
+  const [selectedPersonaId, setSelectedPersonaId] = useState<string>("papa");
 
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(
     null,
@@ -66,10 +67,12 @@ export default function DisguiseAppShell({
   const [isStandalone, setIsStandalone] = useState(false);
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastRandomIdRef = useRef<string | null>(null);
   const configRef = useRef(config);
   configRef.current = config;
 
   const activePersona: PersonaConfig =
+    config.personas.find((p) => p.id === selectedPersonaId) ??
     config.personas.find((p) => p.id === config.disguiseShortcut.defaultPersonaId) ??
     config.personas[0] ??
     DEFAULT_PERSONAS[0];
@@ -126,34 +129,49 @@ export default function DisguiseAppShell({
     return () => clearTimeout(t);
   }, [loaded, failToOpenEnabled]);
 
+  const pickRandomSafetyPersona = useCallback((): PersonaConfig => {
+    const all = configRef.current.personas;
+    const safetyPool = all.filter((p) => !p.isBailoutPreset);
+    const pool = safetyPool.length > 0 ? safetyPool : all;
+    const withoutPrev =
+      pool.length > 1
+        ? pool.filter((p) => p.id !== lastRandomIdRef.current)
+        : pool;
+    const chosen =
+      withoutPrev[Math.floor(Math.random() * withoutPrev.length)] ??
+      pool[0] ??
+      DEFAULT_PERSONAS[0];
+    lastRandomIdRef.current = chosen.id;
+    return chosen;
+  }, []);
+
   const triggerDecoyCall = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current);
+    const randomPersona = pickRandomSafetyPersona();
+    setSelectedPersonaId(randomPersona.id);
     const timing = configRef.current.disguiseShortcut.triggerTiming;
     if (timing === "instant") {
       primeCallStartOnGesture(configRef.current.mockMode);
       setCallStage("ACTIVE");
       void activateLiveGpsSos(
-        `Decoy call started via ${meta.appName} — live GPS active`,
+        `Decoy call started via ${meta.appName} (${randomPersona.displayName}) — live GPS active`,
       );
       return;
     }
     setCallStage("ARMING");
-    const delayMs = 1000 + Math.floor(Math.random() * 9000);
+    const delayMs = 3000 + Math.floor(Math.random() * 7000);
     timerRef.current = setTimeout(() => {
       setCallStage("INCOMING");
     }, delayMs);
-  }, [activateLiveGpsSos, meta.appName]);
+  }, [activateLiveGpsSos, meta.appName, pickRandomSafetyPersona]);
 
   const handleRetryClick = () => {
-    if (failPhase === "FAILED_ONCE") {
-      setFailPhase("RETRYING");
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => {
-        setFailPhase("FAILED_TWICE");
-      }, 320);
-    } else if (failPhase === "FAILED_TWICE") {
+    setFailPhase("RETRYING");
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      setFailPhase("CANCELLED");
       triggerDecoyCall();
-    }
+    }, 650);
   };
 
   const handleCancelClick = () => {
@@ -296,7 +314,7 @@ export default function DisguiseAppShell({
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 <span>
                   {failPhase === "RETRYING"
-                    ? `Retrying ${meta.appName}...`
+                    ? "Sending Diagnostic..."
                     : `Starting ${meta.appName}...`}
                 </span>
               </div>
@@ -350,9 +368,7 @@ export default function DisguiseAppShell({
                 </span>
                 <div>
                   <h1 className="text-base font-semibold text-zinc-100">
-                    {failPhase === "FAILED_ONCE"
-                      ? `${meta.appName} failed to open`
-                      : `${meta.appName} still isn't responding`}
+                    &ldquo;{meta.shortName}&rdquo; Cannot Be Opened
                   </h1>
                   <p className="font-mono text-[10px] text-zinc-500">
                     {meta.crashErrorCode}
@@ -361,9 +377,9 @@ export default function DisguiseAppShell({
               </div>
 
               <p className="mt-4 text-sm leading-relaxed text-zinc-300">
-                {failPhase === "FAILED_ONCE"
-                  ? "The app could not load its local cache. Please retry or cancel to close."
-                  : "Initialization timed out again. Tap Retry to force-start or Cancel to exit."}
+                {meta.shortName} quit unexpectedly while initializing local
+                components. You can send a diagnostic report to help resolve
+                this issue.
               </p>
 
               <div className="mt-6 flex items-center justify-end gap-2">
@@ -372,14 +388,14 @@ export default function DisguiseAppShell({
                   onClick={handleCancelClick}
                   className="rounded-full px-4 py-2 text-sm font-medium text-zinc-300 transition hover:bg-white/10 active:scale-95"
                 >
-                  Cancel
+                  Close
                 </button>
                 <button
                   type="button"
                   onClick={handleRetryClick}
-                  className="rounded-full bg-sky-500/20 px-5 py-2 text-sm font-semibold text-sky-300 transition hover:bg-sky-500/30 active:scale-95"
+                  className="rounded-full bg-[#0A84FF]/20 px-5 py-2 text-sm font-semibold text-[#0A84FF] transition hover:bg-[#0A84FF]/30 active:scale-95"
                 >
-                  Retry
+                  Send Diagnostic
                 </button>
               </div>
             </div>

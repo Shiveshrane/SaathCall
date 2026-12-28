@@ -1,10 +1,15 @@
 export type SupportedLanguage =
   | "hi-IN"
   | "mr-IN"
+  | "en-IN"
+  | "gu-IN"
+  | "bn-IN"
   | "ta-IN"
   | "te-IN"
   | "kn-IN"
-  | "en-IN";
+  | "ml-IN"
+  | "pa-IN"
+  | "or-IN";
 
 export type PersonaId = string;
 

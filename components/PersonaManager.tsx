@@ -10,7 +10,11 @@ import {
   Trash2,
   UserRound,
 } from "lucide-react";
-import { AVATAR_COLORS, LANGUAGE_OPTIONS } from "@/lib/mockData";
+import {
+  AVATAR_COLORS,
+  DEFAULT_OPENING_BY_LANG,
+  LANGUAGE_OPTIONS,
+} from "@/lib/mockData";
 import type {
   PersonaConfig,
   RiderCircleConfig,
@@ -37,11 +41,46 @@ export default function PersonaManager({
     config.personas[0]?.id ?? null,
   );
 
-  const updatePersona = (id: string, patch: Partial<PersonaConfig>) => {
-    onChange({
+  const updatePersona = (
+    id: string,
+    patch: Partial<PersonaConfig>,
+    saveImmediately = false,
+  ) => {
+    const next: RiderCircleConfig = {
       ...config,
-      personas: config.personas.map((p) => (p.id === id ? { ...p, ...patch } : p)),
-    });
+      personas: config.personas.map((p) =>
+        p.id === id ? { ...p, ...patch } : p,
+      ),
+    };
+    onChange(next);
+    if (saveImmediately) {
+      void onSave(next);
+    }
+  };
+
+  const updatePersonaLanguage = (
+    persona: PersonaConfig,
+    nextLang: SupportedLanguage,
+  ) => {
+    const knownDefaults = new Set([
+      "",
+      "Hello beta?",
+      "Hey, hello?",
+      "Hello? Kahan tak pahunche?",
+      "Hey! Hello, sun raha hai?",
+      ...Object.values(DEFAULT_OPENING_BY_LANG),
+    ]);
+    const shouldReplaceOpening = knownDefaults.has(persona.openingLine.trim());
+    updatePersona(
+      persona.id,
+      {
+        language: nextLang,
+        ...(shouldReplaceOpening
+          ? { openingLine: DEFAULT_OPENING_BY_LANG[nextLang] }
+          : {}),
+      },
+      true,
+    );
   };
 
   const addPersona = () => {
@@ -51,10 +90,12 @@ export default function PersonaManager({
       displayName: "Bhaiya",
       relationLabel: "Brother",
       phoneDisplay: "+91 98201 ••512",
-      avatarBg: "bg-sky-800",
+      avatarBg: "bg-[#4F5D6B]",
       language: config.preferredLanguage,
       voiceGender: "male",
-      openingLine: "Hello? Kahan tak pahunche?",
+      openingLine:
+        DEFAULT_OPENING_BY_LANG[config.preferredLanguage] ||
+        "Hello? Kahan tak pahunche?",
       covertReassuranceLine:
         "Haan, koi baat nahi, main bahar gate par hi khada hoon. Line pe reh jab tak tu andar nahi aati.",
     };
@@ -201,15 +242,16 @@ export default function PersonaManager({
                         <select
                           value={persona.language}
                           onChange={(e) =>
-                            updatePersona(persona.id, {
-                              language: e.target.value as SupportedLanguage,
-                            })
+                            updatePersonaLanguage(
+                              persona,
+                              e.target.value as SupportedLanguage,
+                            )
                           }
-                          className="mt-1 w-full rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] px-2.5 py-1.5 text-xs text-[#F4EEE3] focus:border-emerald-500/60 focus:outline-none"
+                          className="mt-1 w-full rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] px-2.5 py-1.5 text-xs text-[#F4EEE3] focus:border-[#E9A23B]/60 focus:outline-none"
                         >
                           {LANGUAGE_OPTIONS.map((l) => (
                             <option key={l.code} value={l.code}>
-                              {l.label}
+                              {l.label} ({l.nativeLabel})
                             </option>
                           ))}
                         </select>
@@ -224,10 +266,12 @@ export default function PersonaManager({
                             <button
                               key={g}
                               type="button"
-                              onClick={() => updatePersona(persona.id, { voiceGender: g })}
+                              onClick={() =>
+                                updatePersona(persona.id, { voiceGender: g }, true)
+                              }
                               className={`rounded-lg border py-1.5 text-[11px] font-medium capitalize transition ${
                                 (persona.voiceGender ?? "female") === g
-                                  ? "border-emerald-500/60 bg-[#E9A23B]/15 text-[#E9A23B]"
+                                  ? "border-[#E9A23B]/60 bg-[#E9A23B]/15 text-[#E9A23B]"
                                   : "border-[#F4EEE3]/[0.08] bg-[#1E1B18] text-[#ABA396] hover:text-[#F4EEE3]"
                               }`}
                             >
@@ -244,9 +288,11 @@ export default function PersonaManager({
                             <button
                               key={c.value}
                               type="button"
-                              onClick={() => updatePersona(persona.id, { avatarBg: c.value })}
-                              className={`h-5 w-5 rounded-full ${c.value} ring-offset-2 ring-offset-zinc-950 transition ${
-                                persona.avatarBg === c.value ? "ring-2 ring-emerald-400" : ""
+                              onClick={() =>
+                                updatePersona(persona.id, { avatarBg: c.value }, true)
+                              }
+                              className={`h-5 w-5 rounded-full ${c.value} ring-offset-2 ring-offset-[#151311] transition ${
+                                persona.avatarBg === c.value ? "ring-2 ring-[#E9A23B]" : ""
                               }`}
                               title={c.label}
                             />
@@ -254,6 +300,22 @@ export default function PersonaManager({
                         </div>
                       </div>
                     </div>
+
+                    <label className="flex items-center justify-between rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] px-3 py-2 text-xs text-[#D6CEC0]">
+                      <span>Social Bailout preset (AI only, no GPS)</span>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(persona.isBailoutPreset)}
+                        onChange={(e) =>
+                          updatePersona(
+                            persona.id,
+                            { isBailoutPreset: e.target.checked },
+                            true,
+                          )
+                        }
+                        className="h-4 w-4 accent-[#A9BED1]"
+                      />
+                    </label>
 
                     <label className="block">
                       <span className="text-[11px] text-[#ABA396]">

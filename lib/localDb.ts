@@ -112,6 +112,15 @@ function sanitizeReassuranceLine(
   return trimmed;
 }
 
+const LEGACY_WEB_AVATAR_MAP: Record<string, string> = {
+  "bg-slate-700": "bg-[#7A5C3E]",
+  "bg-zinc-700": "bg-[#5E6B52]",
+  "bg-stone-700": "bg-[#8A4F3D]",
+  "bg-emerald-800": "bg-[#8C6A2F]",
+  "bg-sky-800": "bg-[#4F5D6B]",
+  "bg-indigo-800": "bg-[#6B5876]",
+};
+
 function normalizePersonas(list: unknown): PersonaConfig[] {
   if (!Array.isArray(list) || list.length === 0) {
     return DEFAULT_PERSONAS.map((p) => ({ ...p }));
@@ -122,17 +131,19 @@ function normalizePersonas(list: unknown): PersonaConfig[] {
     const displayName = (obj.displayName || "").trim();
     if (!displayName) continue;
     const id = obj.id?.trim() || `persona-${idx + 1}`;
+    const preset = DEFAULT_PERSONAS.find((d) => d.id === id);
+    const rawBg = obj.avatarBg || "bg-[#7A5C3E]";
     cleaned.push({
       id,
       displayName: displayName.slice(0, 32),
       relationLabel: (obj.relationLabel || "Family").trim().slice(0, 24),
       phoneDisplay: (obj.phoneDisplay || "+91 98200 ••000").trim().slice(0, 24),
-      avatarBg: obj.avatarBg || "bg-slate-700",
+      avatarBg: LEGACY_WEB_AVATAR_MAP[rawBg] || rawBg,
       language: obj.language || "hi-IN",
       voiceGender:
         obj.voiceGender === "male" || obj.voiceGender === "female"
           ? obj.voiceGender
-          : obj.id === "papa"
+          : obj.id === "papa" || obj.id === "boss"
             ? "male"
             : "female",
       openingLine:
@@ -141,6 +152,10 @@ function normalizePersonas(list: unknown): PersonaConfig[] {
         obj.covertReassuranceLine,
         id,
       ),
+      isBailoutPreset:
+        typeof obj.isBailoutPreset === "boolean"
+          ? obj.isBailoutPreset
+          : Boolean(preset?.isBailoutPreset),
     });
   }
 

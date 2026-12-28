@@ -26,12 +26,22 @@ function languageName(code: SupportedLanguage): string {
       return "natural Hinglish / Hindi (mix of simple Hindi and everyday English)";
     case "mr-IN":
       return "natural Marathi / colloquial Mumbai Marathi";
+    case "gu-IN":
+      return "natural Gujarati (everyday spoken Gujarati)";
+    case "bn-IN":
+      return "natural Bengali (everyday spoken Bengali)";
     case "ta-IN":
       return "natural Tamil (everyday spoken Tamil)";
     case "te-IN":
       return "natural Telugu (everyday spoken Telugu)";
     case "kn-IN":
       return "natural Kannada (everyday spoken Kannada)";
+    case "ml-IN":
+      return "natural Malayalam (everyday spoken Malayalam)";
+    case "pa-IN":
+      return "natural Punjabi (everyday spoken Punjabi)";
+    case "or-IN":
+      return "natural Odia (everyday spoken Odia)";
     case "en-IN":
     default:
       return "natural Indian English";

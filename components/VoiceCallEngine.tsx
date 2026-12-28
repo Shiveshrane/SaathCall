@@ -6,6 +6,7 @@ import type {
   InteractionConfig as SarvamInteractionConfig,
 } from "@sarvam/voice-agents-sdk/browser";
 import { FastBrowserAudioInterface } from "@/lib/fastVoiceAudio";
+import { DEFAULT_OPENING_BY_LANG } from "@/lib/mockData";
 import {
   consumePrefetchedSignedUrl,
   getPreloadedVoiceAgentConfig,
@@ -37,15 +38,21 @@ function buildFastOpeningGreeting(
   language: SupportedLanguage,
 ): string {
   const clean = openingLine.trim();
-  if (!clean) {
-    return language === "en-IN" ? "Hey, hello?" : "Hello beta?";
+  const fallback = DEFAULT_OPENING_BY_LANG[language] || "Hello beta?";
+  if (!clean) return fallback;
+  if (
+    language !== "hi-IN" &&
+    language !== "en-IN" &&
+    /^(hello beta|hey,\s*hello|hello\?\s*kahan)/i.test(clean)
+  ) {
+    return fallback;
   }
-  if (clean.length <= 28) return clean;
+  if (clean.length <= 36) return clean;
   const firstClause = clean.split(/[?,.!]/)[0]?.trim();
-  if (firstClause && firstClause.length >= 4 && firstClause.length <= 28) {
+  if (firstClause && firstClause.length >= 4 && firstClause.length <= 36) {
     return `${firstClause}?`;
   }
-  return language === "en-IN" ? "Hey, hello?" : "Hello beta?";
+  return fallback;
 }
 
 type LiveEngineMode = "resolving" | "voice-agent" | "clip-fallback";
@@ -85,12 +92,22 @@ function mapLanguageToSarvamName(
       return "Hindi" as LangName;
     case "mr-IN":
       return "Marathi" as LangName;
+    case "gu-IN":
+      return "Gujarati" as LangName;
+    case "bn-IN":
+      return "Bengali" as LangName;
     case "ta-IN":
       return "Tamil" as LangName;
     case "te-IN":
       return "Telugu" as LangName;
     case "kn-IN":
       return "Kannada" as LangName;
+    case "ml-IN":
+      return "Malayalam" as LangName;
+    case "pa-IN":
+      return "Punjabi" as LangName;
+    case "or-IN":
+      return "Odia" as LangName;
     case "en-IN":
     default:
       return "English" as LangName;
