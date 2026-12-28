@@ -156,7 +156,7 @@ export default function RideScanModal({
           <View style={styles.head}>
             <View style={{ flex: 1 }}>
               <View style={styles.titleRow}>
-                <Ionicons name="car-outline" size={18} color="#38bdf8" />
+                <Ionicons name="car-outline" size={18} color="#A9BED1" />
                 <Text style={styles.title}>Scan Ride / Auto Plate</Text>
               </View>
               <Text style={styles.sub}>
@@ -165,7 +165,7 @@ export default function RideScanModal({
               </Text>
             </View>
             <TouchableOpacity onPress={onClose} hitSlop={10}>
-              <Ionicons name="close" size={22} color="#a1a1aa" />
+              <Ionicons name="close" size={22} color="#ABA396" />
             </TouchableOpacity>
           </View>
 
@@ -176,7 +176,7 @@ export default function RideScanModal({
               onPress={() => void handleCamera()}
               activeOpacity={0.8}
             >
-              <Ionicons name="camera-outline" size={24} color="#38bdf8" />
+              <Ionicons name="camera-outline" size={24} color="#A9BED1" />
               <Text style={styles.pickBtnText}>Snap Plate Photo</Text>
             </TouchableOpacity>
 
@@ -186,7 +186,7 @@ export default function RideScanModal({
               onPress={() => void handleGallery()}
               activeOpacity={0.8}
             >
-              <Ionicons name="images-outline" size={24} color="#34d399" />
+              <Ionicons name="images-outline" size={24} color="#E9A23B" />
               <Text style={styles.pickBtnText}>Uber / Ola Screenshot</Text>
             </TouchableOpacity>
           </View>
@@ -197,7 +197,7 @@ export default function RideScanModal({
             onPress={() => void uploadScan(null, true)}
             activeOpacity={0.8}
           >
-            <Ionicons name="sparkles" size={14} color="#6ee7b7" />
+            <Ionicons name="sparkles" size={14} color="#E9A23B" />
             <Text style={styles.sampleBtnText}>
               Try Sample Uber Screenshot (0 Credits)
             </Text>
@@ -205,7 +205,7 @@ export default function RideScanModal({
 
           {busy && (
             <View style={styles.busyBox}>
-              <ActivityIndicator size="small" color="#7dd3fc" />
+              <ActivityIndicator size="small" color="#A9BED1" />
               <Text style={styles.busyText}>
                 {mockMode
                   ? "Running Document AI sample..."
@@ -220,7 +220,7 @@ export default function RideScanModal({
             <View style={styles.rideCard}>
               <View style={styles.rideHead}>
                 <View style={styles.titleRow}>
-                  <Ionicons name="checkmark-circle" size={16} color="#34d399" />
+                  <Ionicons name="checkmark-circle" size={16} color="#E9A23B" />
                   <Text style={styles.rideBadge}>Attached to Active Trip</Text>
                 </View>
                 <Text style={styles.sourceTag}>
@@ -338,14 +338,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 7,
-    backgroundColor: THEME.emeraldSoft,
+    backgroundColor: THEME.accentSoft,
     borderRadius: THEME.radiusPill,
     borderWidth: 1,
-    borderColor: THEME.emeraldBorder,
+    borderColor: THEME.accentBorder,
     paddingVertical: 12,
   },
   sampleBtnText: {
-    color: THEME.emeraldBright,
+    color: THEME.accent,
     fontSize: 12.5,
     fontWeight: "600",
   },
@@ -354,26 +354,26 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: THEME.skySoft,
+    backgroundColor: THEME.mistSoft,
     borderRadius: THEME.radiusPill,
     paddingVertical: 12,
   },
   busyText: {
-    color: "#bae6fd",
+    color: "#C9D6E2",
     fontSize: 12.5,
   },
   errorText: {
-    color: "#fda4af",
+    color: "#EBA3A3",
     fontSize: 12,
     backgroundColor: THEME.roseSoft,
     borderRadius: THEME.radiusMd,
     padding: 12,
   },
   rideCard: {
-    backgroundColor: "rgba(6,78,59,0.26)",
+    backgroundColor: "rgba(233,162,59,0.10)",
     borderRadius: THEME.radiusLg,
     borderWidth: 1,
-    borderColor: THEME.emeraldBorder,
+    borderColor: THEME.accentBorder,
     padding: 16,
     gap: 6,
   },
@@ -383,7 +383,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   rideBadge: {
-    color: THEME.emeraldBright,
+    color: THEME.accent,
     fontSize: 12.5,
     fontWeight: "700",
   },
@@ -398,7 +398,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   detailText: {
-    color: "#cbd5e1",
+    color: "#D6CEC0",
     fontSize: 12.5,
   },
   rideFoot: {
@@ -411,11 +411,11 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   privacyHint: {
-    color: "#a1a1aa",
+    color: "#ABA396",
     fontSize: 10,
   },
   clearText: {
-    color: "#fda4af",
+    color: "#EBA3A3",
     fontSize: 12,
     fontWeight: "600",
   },

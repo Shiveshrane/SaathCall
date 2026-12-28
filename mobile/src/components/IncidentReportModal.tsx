@@ -180,7 +180,7 @@ export default function IncidentReportModal({
           <View style={styles.head}>
             <View style={{ flex: 1 }}>
               <View style={styles.titleRow}>
-                <Ionicons name="document-text-outline" size={18} color="#fbbf24" />
+                <Ionicons name="document-text-outline" size={18} color="#E9A23B" />
                 <Text style={styles.title}>Voice Incident Log</Text>
               </View>
               <Text style={styles.sub}>
@@ -189,7 +189,7 @@ export default function IncidentReportModal({
               </Text>
             </View>
             <TouchableOpacity onPress={handleClose} hitSlop={10}>
-              <Ionicons name="close" size={22} color="#a1a1aa" />
+              <Ionicons name="close" size={22} color="#ABA396" />
             </TouchableOpacity>
           </View>
 
@@ -229,14 +229,14 @@ export default function IncidentReportModal({
               disabled={busy}
               onPress={() => void submitDictate(null, true)}
             >
-              <Ionicons name="sparkles" size={13} color="#6ee7b7" />
+              <Ionicons name="sparkles" size={13} color="#E9A23B" />
               <Text style={styles.sampleText}>Try Sample Report (0 Credits)</Text>
             </TouchableOpacity>
           )}
 
           {busy && (
             <View style={styles.busyBox}>
-              <ActivityIndicator size="small" color="#fcd34d" />
+              <ActivityIndicator size="small" color="#E9A23B" />
               <Text style={styles.busyText}>
                 Formatting report with Sarvam Dictate...
               </Text>
@@ -301,7 +301,7 @@ export default function IncidentReportModal({
                       style={styles.shareBtn}
                       onPress={() => void handleShare(r)}
                     >
-                      <Ionicons name="share-outline" size={14} color="#022c22" />
+                      <Ionicons name="share-outline" size={14} color="#1A1206" />
                       <Text style={styles.shareBtnText}>
                         Share 112 / Family Report
                       </Text>
@@ -376,7 +376,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: THEME.violetSolid,
+    backgroundColor: THEME.sageDeep,
     borderRadius: THEME.radiusPill,
     height: 50,
     marginTop: 4,
@@ -407,16 +407,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: THEME.amberSoft,
+    backgroundColor: THEME.claySoft,
     borderRadius: THEME.radiusPill,
     paddingVertical: 11,
   },
   busyText: {
-    color: "#fde68a",
+    color: "#EBC9A0",
     fontSize: 12.5,
   },
   errorText: {
-    color: "#fda4af",
+    color: "#EBA3A3",
     fontSize: 12,
     backgroundColor: THEME.roseSoft,
     borderRadius: THEME.radiusMd,
@@ -435,7 +435,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1.1,
   },
   vaultTag: {
-    color: THEME.emeraldBright,
+    color: THEME.accent,
     fontSize: 11,
     fontWeight: "600",
   },
@@ -475,15 +475,15 @@ const styles = StyleSheet.create({
   },
   sevHigh: {
     backgroundColor: THEME.roseSoft,
-    color: "#fda4af",
+    color: "#EBA3A3",
   },
   sevMed: {
-    backgroundColor: THEME.amberSoft,
-    color: "#fcd34d",
+    backgroundColor: THEME.claySoft,
+    color: "#E9A23B",
   },
   sevLow: {
-    backgroundColor: THEME.emeraldSoft,
-    color: THEME.emeraldBright,
+    backgroundColor: THEME.accentSoft,
+    color: THEME.accent,
   },
   timeTag: {
     color: THEME.textMuted,
@@ -526,12 +526,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    backgroundColor: THEME.emeraldBright,
+    backgroundColor: THEME.accent,
     borderRadius: THEME.radiusPill,
     paddingVertical: 10,
   },
   shareBtnText: {
-    color: "#022c22",
+    color: "#1A1206",
     fontSize: 12.5,
     fontWeight: "700",
   },

@@ -25,12 +25,12 @@ export const LANGUAGE_OPTIONS: Array<{
 ];
 
 export const AVATAR_COLORS = [
-  "#334155",
-  "#3f3f46",
-  "#44403c",
-  "#065f46",
-  "#075985",
-  "#3730a3",
+  "#7A5C3E",
+  "#5E6B52",
+  "#8A4F3D",
+  "#8C6A2F",
+  "#4F5D6B",
+  "#6B5876",
 ];
 
 export const DEFAULT_CATCHPHRASES = [
@@ -44,7 +44,7 @@ export const DEFAULT_PERSONAS: PersonaConfig[] = [
     displayName: "Papa",
     relationLabel: "Father",
     phoneDisplay: "+91 98204 ••118",
-    avatarBg: "#334155",
+    avatarBg: "#7A5C3E",
     language: "hi-IN",
     voiceGender: "male",
     openingLine: "Hello beta?",
@@ -56,7 +56,7 @@ export const DEFAULT_PERSONAS: PersonaConfig[] = [
     displayName: "Maa",
     relationLabel: "Mother",
     phoneDisplay: "+91 98192 ••406",
-    avatarBg: "#3f3f46",
+    avatarBg: "#5E6B52",
     language: "hi-IN",
     voiceGender: "female",
     openingLine: "Hello beta?",
@@ -68,7 +68,7 @@ export const DEFAULT_PERSONAS: PersonaConfig[] = [
     displayName: "Didi",
     relationLabel: "Sister",
     phoneDisplay: "+91 97691 ••824",
-    avatarBg: "#44403c",
+    avatarBg: "#8A4F3D",
     language: "en-IN",
     voiceGender: "female",
     openingLine: "Hey, hello?",
@@ -80,7 +80,7 @@ export const DEFAULT_PERSONAS: PersonaConfig[] = [
     displayName: "Boss",
     relationLabel: "Urgent Work",
     phoneDisplay: "+91 98201 ••900",
-    avatarBg: "#075985",
+    avatarBg: "#4F5D6B",
     language: "en-IN",
     voiceGender: "male",
     openingLine: "Hey, sorry to call late — are you free for 5 minutes?",
@@ -93,7 +93,7 @@ export const DEFAULT_PERSONAS: PersonaConfig[] = [
     displayName: "Roommate",
     relationLabel: "Locked Out",
     phoneDisplay: "+91 97680 ••314",
-    avatarBg: "#065f46",
+    avatarBg: "#8C6A2F",
     language: "hi-IN",
     voiceGender: "female",
     openingLine: "Hey! Hello, sun raha hai?",

@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { LANGUAGE_OPTIONS, TELEGRAM_BOT_USERNAME } from "../constants/defaults";
 import { sendTestTelegramAlert } from "../services/locationService";
-import { THEME } from "../theme";
+import { FONTS, THEME } from "../theme";
 import type {
   FamilyContact,
   MobileAppConfig,
@@ -132,7 +132,7 @@ export default function FamilyTab({ config, onSaveConfig }: FamilyTabProps) {
           <Ionicons
             name="checkmark-circle"
             size={15}
-            color={THEME.emeraldBright}
+            color={THEME.accent}
           />
           <Text style={styles.toastText}>{statusMsg}</Text>
         </View>
@@ -263,7 +263,7 @@ export default function FamilyTab({ config, onSaveConfig }: FamilyTabProps) {
               onSubmitEditing={addPhrase}
             />
             <TouchableOpacity style={styles.circleAdd} onPress={addPhrase}>
-              <Ionicons name="add" size={20} color="#022c22" />
+              <Ionicons name="add" size={20} color="#1A1206" />
             </TouchableOpacity>
           </View>
         </View>
@@ -288,12 +288,12 @@ export default function FamilyTab({ config, onSaveConfig }: FamilyTabProps) {
           activeOpacity={0.8}
         >
           <View style={styles.tgIconCircle}>
-            <Ionicons name="paper-plane" size={14} color={THEME.sky} />
+            <Ionicons name="paper-plane" size={14} color={THEME.mist} />
           </View>
           <Text style={styles.tgBannerText}>
             Open @{TELEGRAM_BOT_USERNAME} → tap Start → paste their Chat ID
           </Text>
-          <Ionicons name="open-outline" size={14} color={THEME.sky} />
+          <Ionicons name="open-outline" size={14} color={THEME.mist} />
         </TouchableOpacity>
 
         {draft.contacts.map((c, idx) => (
@@ -382,7 +382,7 @@ export default function FamilyTab({ config, onSaveConfig }: FamilyTabProps) {
           disabled={testingTg}
           activeOpacity={0.8}
         >
-          <Ionicons name="paper-plane-outline" size={16} color={THEME.sky} />
+          <Ionicons name="paper-plane-outline" size={16} color={THEME.mist} />
           <Text style={styles.testBtnText}>
             {testingTg ? "Sending test..." : "Send Test Telegram Alert"}
           </Text>
@@ -394,7 +394,7 @@ export default function FamilyTab({ config, onSaveConfig }: FamilyTabProps) {
         onPress={() => void handleSave()}
         activeOpacity={0.85}
       >
-        <Ionicons name="lock-closed" size={16} color="#022c22" />
+        <Ionicons name="lock-closed" size={16} color="#1A1206" />
         <Text style={styles.primarySaveText}>Save Vault On Device</Text>
       </TouchableOpacity>
     </ScrollView>
@@ -415,9 +415,9 @@ const styles = StyleSheet.create({
   },
   pageTitle: {
     color: THEME.textPrimary,
-    fontSize: 26,
-    fontWeight: "700",
-    letterSpacing: -0.6,
+    fontFamily: FONTS.display,
+    fontSize: 32,
+    letterSpacing: -0.4,
   },
   pageSub: {
     color: THEME.textMuted,
@@ -425,15 +425,15 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   savePill: {
-    backgroundColor: THEME.emeraldSoft,
+    backgroundColor: THEME.accentSoft,
     borderWidth: 1,
-    borderColor: THEME.emeraldBorder,
+    borderColor: THEME.accentBorder,
     borderRadius: THEME.radiusPill,
     paddingHorizontal: 16,
     paddingVertical: 8,
   },
   savePillText: {
-    color: THEME.emeraldBright,
+    color: THEME.accent,
     fontSize: 13,
     fontWeight: "700",
   },
@@ -441,15 +441,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: THEME.emeraldSoft,
+    backgroundColor: THEME.accentSoft,
     borderWidth: 1,
-    borderColor: THEME.emeraldBorder,
+    borderColor: THEME.accentBorder,
     borderRadius: THEME.radiusPill,
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
   toastText: {
-    color: "#d1fae5",
+    color: "#F4EEE3",
     fontSize: 12.5,
     fontWeight: "500",
     flex: 1,
@@ -471,12 +471,12 @@ const styles = StyleSheet.create({
     paddingLeft: 6,
   },
   eyebrowMeta: {
-    color: THEME.emeraldBright,
+    color: THEME.accent,
     fontSize: 11,
     fontWeight: "600",
   },
   addLink: {
-    color: THEME.emeraldBright,
+    color: THEME.accent,
     fontSize: 12.5,
     fontWeight: "600",
   },
@@ -532,8 +532,8 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   pillChipActive: {
-    backgroundColor: THEME.emeraldSoft,
-    borderColor: THEME.emeraldBorder,
+    backgroundColor: THEME.accentSoft,
+    borderColor: THEME.accentBorder,
   },
   pillChipText: {
     color: THEME.textSecondary,
@@ -541,7 +541,7 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   pillChipTextActive: {
-    color: THEME.emeraldBright,
+    color: THEME.accent,
     fontWeight: "700",
   },
   hint: {
@@ -589,7 +589,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: THEME.emeraldBright,
+    backgroundColor: THEME.accent,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -597,10 +597,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: THEME.skySoft,
+    backgroundColor: THEME.mistSoft,
     borderRadius: THEME.radiusMd,
     borderWidth: 1,
-    borderColor: THEME.skyBorder,
+    borderColor: THEME.mistBorder,
     paddingHorizontal: 12,
     paddingVertical: 11,
   },
@@ -608,13 +608,13 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: "rgba(56,189,248,0.18)",
+    backgroundColor: "rgba(169,190,209,0.16)",
     justifyContent: "center",
     alignItems: "center",
   },
   tgBannerText: {
     flex: 1,
-    color: "#bae6fd",
+    color: "#C9D6E2",
     fontSize: 12,
     lineHeight: 16,
   },
@@ -648,12 +648,12 @@ const styles = StyleSheet.create({
     gap: 7,
     borderRadius: THEME.radiusPill,
     borderWidth: 1,
-    borderColor: THEME.skyBorder,
-    backgroundColor: THEME.skySoft,
+    borderColor: THEME.mistBorder,
+    backgroundColor: THEME.mistSoft,
     paddingVertical: 12,
   },
   testBtnText: {
-    color: THEME.sky,
+    color: THEME.mist,
     fontSize: 13,
     fontWeight: "600",
   },
@@ -662,12 +662,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: THEME.emeraldBright,
+    backgroundColor: THEME.accent,
     borderRadius: THEME.radiusPill,
     height: 52,
   },
   primarySaveText: {
-    color: "#022c22",
+    color: "#1A1206",
     fontSize: 15,
     fontWeight: "700",
   },

@@ -154,11 +154,18 @@ export default function App() {
     );
   };
 
-  const handleRingRandom = (persona: PersonaConfig) => {
+  const handleRingRandom = (persona: PersonaConfig, delaySec?: number) => {
     clearRingTimer();
     setActivePersona(persona);
-    const delayMs = 1000 + Math.floor(Math.random() * 9000);
-    setArmedHint(`${persona.displayName} ringing (1–10s)`);
+    const delayMs =
+      typeof delaySec === "number"
+        ? delaySec * 1000
+        : 1000 + Math.floor(Math.random() * 9000);
+    setArmedHint(
+      typeof delaySec === "number"
+        ? `${persona.displayName} will call in ${delaySec >= 60 ? `${Math.round(delaySec / 60)} min` : `${delaySec} sec`}`
+        : `${persona.displayName} will call any moment`,
+    );
     ringTimerRef.current = setTimeout(() => {
       setArmedHint(null);
       setScreen("INCOMING_CALL");
@@ -198,7 +205,7 @@ export default function App() {
       <SafeAreaProvider>
         <SafeAreaView style={styles.loading}>
           <StatusBar style="light" />
-          <ActivityIndicator size="large" color="#34d399" />
+          <ActivityIndicator size="large" color="#E9A23B" />
           <Text style={styles.loadingText}>Opening on-device vault...</Text>
         </SafeAreaView>
       </SafeAreaProvider>
@@ -277,6 +284,7 @@ export default function App() {
                 onOpenRideScan={() => setRideScanOpen(true)}
                 onOpenIncidentLog={() => setIncidentModalOpen(true)}
                 onDismissPostSafeOffer={() => setPostSafeOffer(false)}
+                onOpenVault={() => setActiveTab("family")}
               />
             )}
             {activeTab === "family" && (
@@ -375,7 +383,7 @@ function TabItem({
       <Ionicons
         name={active ? activeIcon : icon}
         size={19}
-        color={active ? THEME.emeraldBright : THEME.textMuted}
+        color={active ? THEME.accent : THEME.textMuted}
       />
       <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
         {label}
@@ -413,7 +421,7 @@ const styles = StyleSheet.create({
   },
   tabDock: {
     flexDirection: "row",
-    backgroundColor: "rgba(15,18,27,0.95)",
+    backgroundColor: "rgba(24,21,18,0.96)",
     borderRadius: THEME.radiusPill,
     borderWidth: 1,
     borderColor: THEME.hairlineStrong,
@@ -434,7 +442,7 @@ const styles = StyleSheet.create({
     borderRadius: THEME.radiusPill,
   },
   tabItemActive: {
-    backgroundColor: THEME.emeraldSoft,
+    backgroundColor: THEME.accentSoft,
   },
   tabLabel: {
     color: THEME.textMuted,
@@ -442,6 +450,6 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   tabLabelActive: {
-    color: THEME.emeraldBright,
+    color: THEME.accent,
   },
 });

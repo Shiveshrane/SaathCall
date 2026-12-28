@@ -75,11 +75,11 @@ export default function SafeEndPinModal({
         <Pressable style={styles.card} onPress={(e) => e.stopPropagation()}>
           <View style={styles.header}>
             <View style={styles.titleRow}>
-              <Ionicons name="shield-checkmark" size={16} color="#34d399" />
+              <Ionicons name="shield-checkmark" size={16} color="#E9A23B" />
               <Text style={styles.title}>Enter Safe-End PIN</Text>
             </View>
             <TouchableOpacity onPress={handleClose} hitSlop={10}>
-              <Ionicons name="close" size={20} color="#a1a1aa" />
+              <Ionicons name="close" size={20} color="#ABA396" />
             </TouchableOpacity>
           </View>
 
@@ -111,7 +111,7 @@ export default function SafeEndPinModal({
                     onPress={handleDelete}
                     activeOpacity={0.7}
                   >
-                    <Ionicons name="backspace-outline" size={22} color="#e4e4e7" />
+                    <Ionicons name="backspace-outline" size={22} color="#F4EEE3" />
                   </TouchableOpacity>
                 );
               }
@@ -185,15 +185,15 @@ const styles = StyleSheet.create({
     borderColor: THEME.textMuted,
   },
   dotFilled: {
-    backgroundColor: THEME.emeraldBright,
-    borderColor: THEME.emeraldBright,
+    backgroundColor: THEME.accent,
+    borderColor: THEME.accent,
   },
   errorText: {
-    color: "#fde68a",
+    color: "#EBC9A0",
     fontSize: 11.5,
     textAlign: "center",
-    backgroundColor: THEME.amberSoft,
-    borderColor: THEME.amberBorder,
+    backgroundColor: THEME.claySoft,
+    borderColor: THEME.clayBorder,
     borderWidth: 1,
     borderRadius: THEME.radiusPill,
     paddingVertical: 7,

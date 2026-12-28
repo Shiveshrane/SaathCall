@@ -1,46 +1,64 @@
+import { Platform } from "react-native";
+
 /**
- * Unified dark Apple-native design tokens for SaathCall mobile.
- * Focus: true OLED obsidian canvas, translucent elevated glass surfaces,
- * hairline borders (never heavy gray boxes), generous spacing, calm typography.
+ * SaathCall "Ink & Marigold" design tokens.
+ * Warm near-black ink canvas, cream typography, a single marigold accent
+ * (Indian, human, calm) with sage for "safe" and misty blue for secondary
+ * Bailout / Telegram states. Deliberately avoids neon greens and purples.
  */
 export const THEME = {
-  bg: "#050609",
-  surface: "#0d1017",
-  surfaceElevated: "#141824",
-  surfaceGlass: "rgba(255,255,255,0.045)",
-  surfaceGlassStrong: "rgba(255,255,255,0.08)",
-  hairline: "rgba(255,255,255,0.08)",
-  hairlineStrong: "rgba(255,255,255,0.14)",
+  bg: "#0B0A09",
+  surface: "#151311",
+  surfaceElevated: "#1E1B18",
+  surfaceGlass: "rgba(244,238,227,0.04)",
+  surfaceGlassStrong: "rgba(244,238,227,0.075)",
+  hairline: "rgba(244,238,227,0.08)",
+  hairlineStrong: "rgba(244,238,227,0.14)",
 
-  textPrimary: "#f8fafc",
-  textSecondary: "#94a3b8",
-  textMuted: "#64748b",
+  textPrimary: "#F4EEE3",
+  textSecondary: "#ABA396",
+  textMuted: "#6F685E",
 
-  emerald: "#10b981",
-  emeraldBright: "#34d399",
-  emeraldSoft: "rgba(16,185,129,0.14)",
-  emeraldBorder: "rgba(16,185,129,0.34)",
+  // Primary accent — marigold
+  accent: "#E9A23B",
+  accentDeep: "#C7831F",
+  accentInk: "#1A1206",
+  accentSoft: "rgba(233,162,59,0.13)",
+  accentBorder: "rgba(233,162,59,0.32)",
 
-  sky: "#38bdf8",
-  skySoft: "rgba(56,189,248,0.14)",
-  skyBorder: "rgba(56,189,248,0.32)",
+  // Safe / positive — sage
+  sage: "#9DC0A3",
+  sageDeep: "#5E8A68",
+  sageSoft: "rgba(157,192,163,0.12)",
+  sageBorder: "rgba(157,192,163,0.3)",
 
-  amber: "#f59e0b",
-  amberBright: "#fbbf24",
-  amberSoft: "rgba(245,158,11,0.14)",
-  amberBorder: "rgba(245,158,11,0.32)",
+  // Secondary / Bailout / Telegram — mist blue
+  mist: "#A9BED1",
+  mistInk: "#0F1720",
+  mistSoft: "rgba(169,190,209,0.12)",
+  mistBorder: "rgba(169,190,209,0.3)",
 
-  violet: "#a78bfa",
-  violetSolid: "#7c3aed",
-  violetSoft: "rgba(139,92,246,0.15)",
-  violetBorder: "rgba(139,92,246,0.32)",
+  // Warm terracotta for "live" states
+  clay: "#D9826A",
+  claySoft: "rgba(217,130,106,0.13)",
+  clayBorder: "rgba(217,130,106,0.32)",
 
-  rose: "#fb7185",
-  roseSoft: "rgba(244,63,94,0.14)",
+  rose: "#E07A7A",
+  roseSoft: "rgba(224,122,122,0.13)",
+
+  switchOff: "#2A2622",
 
   radiusSm: 12,
   radiusMd: 18,
   radiusLg: 24,
-  radiusXl: 30,
+  radiusXl: 32,
   radiusPill: 999,
+} as const;
+
+export const FONTS = {
+  display: Platform.select({
+    ios: "Georgia",
+    android: "serif",
+    default: undefined,
+  }),
 } as const;

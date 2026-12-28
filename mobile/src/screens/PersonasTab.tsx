@@ -11,7 +11,7 @@ import {
   View,
 } from "react-native";
 import { AVATAR_COLORS, LANGUAGE_OPTIONS } from "../constants/defaults";
-import { THEME } from "../theme";
+import { FONTS, THEME } from "../theme";
 import type {
   MobileAppConfig,
   PersonaConfig,
@@ -97,7 +97,7 @@ export default function PersonasTab({
           onPress={addPersona}
           activeOpacity={0.8}
         >
-          <Ionicons name="add" size={16} color={THEME.emeraldBright} />
+          <Ionicons name="add" size={16} color={THEME.accent} />
           <Text style={styles.addPillText}>New</Text>
         </TouchableOpacity>
       </View>
@@ -107,7 +107,7 @@ export default function PersonasTab({
           <Ionicons
             name="checkmark-circle"
             size={15}
-            color={THEME.emeraldBright}
+            color={THEME.accent}
           />
           <Text style={styles.toastText}>Callers saved privately on device.</Text>
         </View>
@@ -147,8 +147,8 @@ export default function PersonasTab({
                             styles.tagText,
                             {
                               color: p.isBailoutPreset
-                                ? THEME.sky
-                                : THEME.emeraldBright,
+                                ? THEME.mist
+                                : THEME.accent,
                             },
                           ]}
                         >
@@ -168,7 +168,7 @@ export default function PersonasTab({
                   onPress={() => onTestCall(p)}
                   activeOpacity={0.8}
                 >
-                  <Ionicons name="call" size={15} color="#022c22" />
+                  <Ionicons name="call" size={15} color="#1A1206" />
                 </TouchableOpacity>
               </View>
 
@@ -289,7 +289,7 @@ export default function PersonasTab({
                       onValueChange={(v) =>
                         update(p.id, { isBailoutPreset: v })
                       }
-                      trackColor={{ false: "#262a36", true: THEME.sky }}
+                      trackColor={{ false: THEME.switchOff, true: THEME.mist }}
                       thumbColor="#fff"
                     />
                   </View>
@@ -319,7 +319,7 @@ export default function PersonasTab({
         onPress={() => void handleSave()}
         activeOpacity={0.85}
       >
-        <Ionicons name="checkmark" size={18} color="#022c22" />
+        <Ionicons name="checkmark" size={18} color="#1A1206" />
         <Text style={styles.primarySaveText}>Save Callers On Device</Text>
       </TouchableOpacity>
     </ScrollView>
@@ -340,9 +340,9 @@ const styles = StyleSheet.create({
   },
   pageTitle: {
     color: THEME.textPrimary,
-    fontSize: 26,
-    fontWeight: "700",
-    letterSpacing: -0.6,
+    fontFamily: FONTS.display,
+    fontSize: 32,
+    letterSpacing: -0.4,
   },
   pageSub: {
     color: THEME.textMuted,
@@ -353,15 +353,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: THEME.emeraldSoft,
+    backgroundColor: THEME.accentSoft,
     borderWidth: 1,
-    borderColor: THEME.emeraldBorder,
+    borderColor: THEME.accentBorder,
     borderRadius: THEME.radiusPill,
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
   addPillText: {
-    color: THEME.emeraldBright,
+    color: THEME.accent,
     fontSize: 13,
     fontWeight: "700",
   },
@@ -369,15 +369,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: THEME.emeraldSoft,
+    backgroundColor: THEME.accentSoft,
     borderWidth: 1,
-    borderColor: THEME.emeraldBorder,
+    borderColor: THEME.accentBorder,
     borderRadius: THEME.radiusPill,
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
   toastText: {
-    color: "#d1fae5",
+    color: "#F4EEE3",
     fontSize: 12.5,
     fontWeight: "500",
   },
@@ -431,10 +431,10 @@ const styles = StyleSheet.create({
     borderRadius: THEME.radiusPill,
   },
   tagSafety: {
-    backgroundColor: THEME.emeraldSoft,
+    backgroundColor: THEME.accentSoft,
   },
   tagBailout: {
-    backgroundColor: THEME.skySoft,
+    backgroundColor: THEME.mistSoft,
   },
   tagText: {
     fontSize: 10,
@@ -449,7 +449,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: THEME.emeraldBright,
+    backgroundColor: THEME.accent,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -515,8 +515,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   voiceChipActive: {
-    backgroundColor: THEME.emeraldSoft,
-    borderColor: THEME.emeraldBorder,
+    backgroundColor: THEME.accentSoft,
+    borderColor: THEME.accentBorder,
   },
   voiceChipText: {
     color: THEME.textSecondary,
@@ -524,7 +524,7 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   voiceChipTextActive: {
-    color: THEME.emeraldBright,
+    color: THEME.accent,
     fontWeight: "700",
   },
   langRow: {
@@ -565,12 +565,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 7,
-    backgroundColor: THEME.emeraldBright,
+    backgroundColor: THEME.accent,
     borderRadius: THEME.radiusPill,
     height: 52,
   },
   primarySaveText: {
-    color: "#022c22",
+    color: "#1A1206",
     fontSize: 15,
     fontWeight: "700",
   },

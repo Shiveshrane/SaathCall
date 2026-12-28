@@ -80,6 +80,15 @@ function sanitizeCatchphrases(raw: unknown): string[] {
 const UNSAFE_OVERHEAR_RE =
   /live location|cab number|cab track|live pin|cab details|cab plate|track kar/i;
 
+const LEGACY_AVATAR_MAP: Record<string, string> = {
+  "#334155": "#7A5C3E",
+  "#3f3f46": "#5E6B52",
+  "#44403c": "#8A4F3D",
+  "#065f46": "#8C6A2F",
+  "#075985": "#4F5D6B",
+  "#3730a3": "#6B5876",
+};
+
 function sanitizePersonas(raw: PersonaConfig[]): PersonaConfig[] {
   if (!Array.isArray(raw) || raw.length === 0) {
     return DEFAULT_PERSONAS.map((p) => ({ ...p }));
@@ -100,6 +109,10 @@ function sanitizePersonas(raw: PersonaConfig[]): PersonaConfig[] {
         relationLabel: (p.relationLabel || "Family").trim().slice(0, 24),
         phoneDisplay: (p.phoneDisplay || "+91 98200 ••000").trim().slice(0, 24),
         covertReassuranceLine: safeLine,
+        avatarBg:
+          LEGACY_AVATAR_MAP[(p.avatarBg || "").toLowerCase()] ||
+          p.avatarBg ||
+          "#7A5C3E",
       };
     });
 }
