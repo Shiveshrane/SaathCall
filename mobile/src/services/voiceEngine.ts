@@ -1,3 +1,10 @@
+import {
+  AgentState,
+  ConversationAgent,
+  InteractionType,
+  RNAudioInterface,
+  type InteractionConfig,
+} from "@sarvam/voice-agents-sdk/react-native";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import {
   AudioModule,
@@ -162,11 +169,10 @@ export class HybridVoiceSession {
       }
 
       this.opts.onStatusChange("agent: connecting (native)...");
-      const sdk = await import("@sarvam/voice-agents-sdk/react-native");
       if (this.stopped) return true;
 
-      const audioInterface = new sdk.RNAudioInterface(16000);
-      const agent = new sdk.ConversationAgent({
+      const audioInterface = new RNAudioInterface(16000);
+      const agent = new ConversationAgent({
         apiKey: "",
         baseUrl: `${API_BASE_URL}/api/voice-agent/`,
         config: {
@@ -176,7 +182,7 @@ export class HybridVoiceSession {
           ...(cfg.version !== undefined ? { version: cfg.version } : {}),
           user_identifier: `rider-${Math.random().toString(36).slice(2, 10)}`,
           user_identifier_type: "custom",
-          interaction_type: sdk.InteractionType.CALL,
+          interaction_type: InteractionType.CALL,
           input_sample_rate: 16000,
           output_sample_rate: 16000,
           agent_variables: {
@@ -187,9 +193,7 @@ export class HybridVoiceSession {
           },
           initial_language_name: mapLanguageName(
             this.opts.persona.language || this.opts.language,
-          ) as NonNullable<
-            import("@sarvam/voice-agents-sdk/react-native").InteractionConfig["initial_language_name"]
-          >,
+          ) as NonNullable<InteractionConfig["initial_language_name"]>,
           initial_bot_message: fastOpeningGreeting(
             this.opts.persona.openingLine,
             this.opts.persona.language || this.opts.language,
@@ -198,13 +202,13 @@ export class HybridVoiceSession {
         audioInterface,
         stateCallback: (nextState) => {
           if (this.stopped) return;
-          if (nextState === sdk.AgentState.SPEAKING) {
+          if (nextState === AgentState.SPEAKING) {
             this.opts.onSpeakingChange(true);
             this.opts.onStatusChange("agent: speaking (native ws)");
-          } else if (nextState === sdk.AgentState.LISTENING) {
+          } else if (nextState === AgentState.LISTENING) {
             this.opts.onSpeakingChange(false);
             this.opts.onStatusChange("agent: live (sub-second)");
-          } else if (nextState === sdk.AgentState.ERROR) {
+          } else if (nextState === AgentState.ERROR) {
             this.opts.onSpeakingChange(false);
             this.opts.onStatusChange("agent: ws error");
           }
