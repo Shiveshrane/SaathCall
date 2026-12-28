@@ -2,9 +2,14 @@ export type SupportedLanguage =
   | "hi-IN"
   | "en-IN"
   | "mr-IN"
+  | "gu-IN"
+  | "bn-IN"
   | "ta-IN"
   | "te-IN"
-  | "kn-IN";
+  | "kn-IN"
+  | "ml-IN"
+  | "pa-IN"
+  | "or-IN";
 
 export type VoiceGender = "male" | "female";
 

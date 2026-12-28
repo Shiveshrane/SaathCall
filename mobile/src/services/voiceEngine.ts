@@ -16,7 +16,7 @@ import {
 } from "expo-audio";
 import { File, Paths } from "expo-file-system";
 import * as Speech from "expo-speech";
-import { API_BASE_URL } from "../constants/defaults";
+import { API_BASE_URL, DEFAULT_OPENING_BY_LANG } from "../constants/defaults";
 import { SaathCallNativeAudioInterface } from "./nativeAudioInterface";
 import type {
   CallSafetyMode,
@@ -50,12 +50,22 @@ function mapLanguageName(code: SupportedLanguage): string {
       return "Hindi";
     case "mr-IN":
       return "Marathi";
+    case "gu-IN":
+      return "Gujarati";
+    case "bn-IN":
+      return "Bengali";
     case "ta-IN":
       return "Tamil";
     case "te-IN":
       return "Telugu";
     case "kn-IN":
       return "Kannada";
+    case "ml-IN":
+      return "Malayalam";
+    case "pa-IN":
+      return "Punjabi";
+    case "or-IN":
+      return "Odia";
     case "en-IN":
     default:
       return "English";
@@ -67,13 +77,23 @@ function fastOpeningGreeting(
   language: SupportedLanguage,
 ): string {
   const clean = openingLine.trim();
-  if (!clean) return language === "en-IN" ? "Hey, hello?" : "Hello beta?";
-  if (clean.length <= 28) return clean;
+  const fallback = DEFAULT_OPENING_BY_LANG[language] || "Hello beta?";
+  if (!clean) return fallback;
+  // If user switched persona to a regional language like Marathi, avoid starting
+  // with a leftover Hindi/English preset greeting that pulls the LLM out of Marathi.
+  if (
+    language !== "hi-IN" &&
+    language !== "en-IN" &&
+    /^(hello beta|hey,\s*hello|hello\?\s*kahan)/i.test(clean)
+  ) {
+    return fallback;
+  }
+  if (clean.length <= 36) return clean;
   const firstClause = clean.split(/[?,.!]/)[0]?.trim();
-  if (firstClause && firstClause.length >= 4 && firstClause.length <= 28) {
+  if (firstClause && firstClause.length >= 4 && firstClause.length <= 36) {
     return `${firstClause}?`;
   }
-  return language === "en-IN" ? "Hey, hello?" : "Hello beta?";
+  return fallback;
 }
 
 export interface HybridVoiceSessionOptions {
@@ -179,6 +199,9 @@ export class HybridVoiceSession {
           ? cfg.femaleAppId || cfg.appId
           : cfg.maleAppId || cfg.appId;
 
+      const personaLang = this.opts.persona.language || this.opts.language;
+      const personaLangName = mapLanguageName(personaLang);
+
       const audioInterface = new SaathCallNativeAudioInterface(
         16000,
         this.isSpeaker,
@@ -202,14 +225,15 @@ export class HybridVoiceSession {
             persona_name: this.opts.persona.displayName,
             relation: this.opts.persona.relationLabel,
             voice_gender: this.opts.persona.voiceGender,
+            language: personaLangName,
             reassurance_line: this.opts.persona.covertReassuranceLine,
           },
-          initial_language_name: mapLanguageName(
-            this.opts.persona.language || this.opts.language,
-          ) as NonNullable<InteractionConfig["initial_language_name"]>,
+          initial_language_name: personaLangName as NonNullable<
+            InteractionConfig["initial_language_name"]
+          >,
           initial_bot_message: fastOpeningGreeting(
             this.opts.persona.openingLine,
-            this.opts.persona.language || this.opts.language,
+            personaLang,
           ),
         },
         audioInterface,

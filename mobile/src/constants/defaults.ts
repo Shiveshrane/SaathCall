@@ -17,12 +17,31 @@ export const LANGUAGE_OPTIONS: Array<{
   nativeLabel: string;
 }> = [
   { code: "hi-IN", label: "Hindi / Hinglish", nativeLabel: "हिन्दी" },
-  { code: "en-IN", label: "English (India)", nativeLabel: "English" },
   { code: "mr-IN", label: "Marathi", nativeLabel: "मराठी" },
+  { code: "en-IN", label: "English (India)", nativeLabel: "English" },
+  { code: "gu-IN", label: "Gujarati", nativeLabel: "ગુજરાતી" },
+  { code: "bn-IN", label: "Bengali", nativeLabel: "বাংলা" },
   { code: "ta-IN", label: "Tamil", nativeLabel: "தமிழ்" },
   { code: "te-IN", label: "Telugu", nativeLabel: "తెలుగు" },
   { code: "kn-IN", label: "Kannada", nativeLabel: "ಕನ್ನಡ" },
+  { code: "ml-IN", label: "Malayalam", nativeLabel: "മലയാളം" },
+  { code: "pa-IN", label: "Punjabi", nativeLabel: "ਪੰਜਾਬੀ" },
+  { code: "or-IN", label: "Odia", nativeLabel: "ଓଡ଼ିଆ" },
 ];
+
+export const DEFAULT_OPENING_BY_LANG: Record<SupportedLanguage, string> = {
+  "hi-IN": "Hello beta? Kahan tak pahunche?",
+  "mr-IN": "हॅलो, कुठपर्यंत पोहोचलीस?",
+  "en-IN": "Hey, hello? Where have you reached?",
+  "gu-IN": "હેલો, ક્યાં સુધી પહોંચ્યા?",
+  "bn-IN": "হ্যালো, কতদূর পৌঁছলে?",
+  "ta-IN": "ஹலோ, எங்க வந்திருக்க?",
+  "te-IN": "హలో, ఎక్కడి వరకు వచ్చావు?",
+  "kn-IN": "ಹಲೋ, ಎಲ್ಲಿಯವರೆಗೆ ಬಂದಿದ್ದೀಯಾ?",
+  "ml-IN": "ഹലോ, എവിടെ എത്തി?",
+  "pa-IN": "ਹੈਲੋ, ਕਿੱਥੇ ਤੱਕ ਪਹੁੰਚੇ?",
+  "or-IN": "ହ୍ୟାଲୋ, କେଉଁଠି ପହଞ୍ଚିଲ?",
+};
 
 export const AVATAR_COLORS = [
   "#7A5C3E",

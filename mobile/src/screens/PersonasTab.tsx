@@ -10,7 +10,11 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { AVATAR_COLORS, LANGUAGE_OPTIONS } from "../constants/defaults";
+import {
+  AVATAR_COLORS,
+  DEFAULT_OPENING_BY_LANG,
+  LANGUAGE_OPTIONS,
+} from "../constants/defaults";
 import { FONTS, THEME } from "../theme";
 import type {
   MobileAppConfig,
@@ -47,6 +51,24 @@ export default function PersonasTab({
     });
   };
 
+  const updateLanguage = (persona: PersonaConfig, nextLang: SupportedLanguage) => {
+    const knownDefaults = new Set([
+      "",
+      "Hello beta?",
+      "Hey, hello?",
+      "Hello? Kahan tak pahunche?",
+      "Hey! Hello, sun raha hai?",
+      ...Object.values(DEFAULT_OPENING_BY_LANG),
+    ]);
+    const shouldReplaceOpening = knownDefaults.has(persona.openingLine.trim());
+    updateImmediate(persona.id, {
+      language: nextLang,
+      ...(shouldReplaceOpening
+        ? { openingLine: DEFAULT_OPENING_BY_LANG[nextLang] }
+        : {}),
+    });
+  };
+
   const addPersona = () => {
     void Haptics.selectionAsync();
     const newId = `persona-${Date.now()}`;
@@ -58,7 +80,9 @@ export default function PersonasTab({
       avatarBg: AVATAR_COLORS[4],
       language: config.preferredLanguage,
       voiceGender: "male",
-      openingLine: "Hello? Kahan tak pahunche?",
+      openingLine:
+        DEFAULT_OPENING_BY_LANG[config.preferredLanguage] ||
+        "Hello? Kahan tak pahunche?",
       covertReassuranceLine:
         "Haan, koi baat nahi, main bahar gate par hi khada hoon. Line pe reh jab tak tu andar nahi aati.",
       isBailoutPreset: false,
@@ -269,9 +293,7 @@ export default function PersonasTab({
                         <TouchableOpacity
                           key={l.code}
                           onPress={() =>
-                            updateImmediate(p.id, {
-                              language: l.code as SupportedLanguage,
-                            })
+                            updateLanguage(p, l.code as SupportedLanguage)
                           }
                           style={[
                             styles.langPill,

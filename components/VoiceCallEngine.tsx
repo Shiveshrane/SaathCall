@@ -856,6 +856,7 @@ export default function VoiceCallEngine({
               persona_name: p.displayName,
               relation: p.relationLabel,
               voice_gender: p.voiceGender,
+              language: mapLanguageToSarvamName(agentLang),
               reassurance_line: p.covertReassuranceLine,
             },
             initial_language_name: mapLanguageToSarvamName(agentLang),
