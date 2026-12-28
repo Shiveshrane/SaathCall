@@ -30,18 +30,66 @@ function buildMockIncidentReport(language: SupportedLanguage): VoiceIncidentRepo
 }
 
 export async function POST(request: NextRequest) {
-  let form: FormData;
-  try {
-    form = await request.formData();
-  } catch {
-    return NextResponse.json({ error: "Expected multipart/form-data" }, { status: 400 });
-  }
+  const contentType = (request.headers.get("content-type") || "").toLowerCase();
 
-  const language =
-    (typeof form.get("languageCode") === "string"
-      ? (form.get("languageCode") as SupportedLanguage)
-      : "hi-IN") || "hi-IN";
-  const isMock = String(form.get("mock") || "") === "true";
+  let language: SupportedLanguage = "hi-IN";
+  let isMock = false;
+  let audioBlob: Blob | null = null;
+  let filename = "incident.wav";
+
+  if (contentType.includes("application/json")) {
+    let body: {
+      audioBase64?: string;
+      mimeType?: string;
+      filename?: string;
+      languageCode?: SupportedLanguage;
+      mock?: boolean | string;
+    };
+    try {
+      body = (await request.json()) as typeof body;
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
+    }
+    if (typeof body.languageCode === "string" && body.languageCode) {
+      language = body.languageCode as SupportedLanguage;
+    }
+    isMock = body.mock === true || body.mock === "true";
+    if (body.filename) filename = body.filename;
+
+    if (!isMock && isSarvamConfigured()) {
+      const b64 = (body.audioBase64 || "").replace(/^data:[^;]+;base64,/, "").trim();
+      if (!b64) {
+        return NextResponse.json(
+          { error: "Audio recording is required." },
+          { status: 400 },
+        );
+      }
+      const bytes = Buffer.from(b64, "base64");
+      const mime = (body.mimeType || "audio/mp4").split(";")[0].trim();
+      audioBlob = new Blob([bytes], { type: mime });
+    }
+  } else {
+    let form: FormData;
+    try {
+      form = await request.formData();
+    } catch {
+      return NextResponse.json(
+        { error: "Expected multipart/form-data or application/json" },
+        { status: 400 },
+      );
+    }
+
+    if (typeof form.get("languageCode") === "string" && form.get("languageCode")) {
+      language = form.get("languageCode") as SupportedLanguage;
+    }
+    isMock = String(form.get("mock") || "") === "true";
+
+    const file = form.get("file");
+    if (file instanceof Blob) {
+      audioBlob = file;
+      if (file instanceof File && file.name) filename = file.name;
+    }
+  }
 
   if (isMock || !isSarvamConfigured()) {
     return NextResponse.json(
@@ -50,25 +98,22 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const file = form.get("file");
-  if (!(file instanceof Blob) || file.size === 0) {
+  if (!audioBlob || audioBlob.size === 0) {
     return NextResponse.json(
       { error: "Audio recording is required." },
       { status: 400 },
     );
   }
-  if (file.size > MAX_AUDIO_BYTES) {
+  if (audioBlob.size > MAX_AUDIO_BYTES) {
     return NextResponse.json(
       { error: "Audio clip is too large (keep under 30 seconds)." },
       { status: 413 },
     );
   }
 
-  const filename = file instanceof File && file.name ? file.name : "incident.wav";
-
   try {
     const report = await sarvamDictateIncident({
-      audioBlob: file,
+      audioBlob,
       filename,
       languageCode: language,
     });

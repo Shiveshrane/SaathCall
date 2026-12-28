@@ -6,6 +6,7 @@ import {
   setAudioModeAsync,
   type AudioRecorder,
 } from "expo-audio";
+import { File } from "expo-file-system";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -66,20 +67,27 @@ export default function IncidentReportModal({
     setBusy(true);
     setError(null);
     try {
-      const form = new FormData();
-      form.append("languageCode", language);
-      form.append("mock", forceMock || mockMode ? "true" : "false");
-      if (uri && !forceMock && !mockMode) {
-        form.append("file", {
-          uri,
-          name: "incident.m4a",
-          type: "audio/mp4",
-        } as unknown as Blob);
+      const useMock = forceMock || mockMode;
+      let audioBase64: string | undefined;
+      if (uri && !useMock) {
+        const localFile = new File(uri);
+        audioBase64 = await localFile.base64();
       }
 
       const res = await fetch(`${API_BASE_URL}/api/dictate`, {
         method: "POST",
-        body: form,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          languageCode: language,
+          mock: useMock,
+          ...(audioBase64
+            ? {
+                audioBase64,
+                mimeType: "audio/mp4",
+                filename: "incident.m4a",
+              }
+            : {}),
+        }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         report?: VoiceIncidentReport;

@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { File } from "expo-file-system";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -46,40 +47,53 @@ export default function RideScanModal({
   const [error, setError] = useState<string | null>(null);
 
   const uploadScan = async (
-    asset: { uri: string; mimeType?: string | null; fileName?: string | null } | null,
+    asset: {
+      uri: string;
+      base64?: string | null;
+      mimeType?: string | null;
+      fileName?: string | null;
+    } | null,
     forceMock: boolean,
   ) => {
     setBusy(true);
     setError(null);
     try {
-      const form = new FormData();
-      form.append("language", language);
-      form.append("mock", forceMock || mockMode ? "true" : "false");
+      const useMock = forceMock || mockMode;
+      let imageBase64: string | undefined;
+      let safeMime = "image/jpeg";
+      let safeName = "ride-photo.jpg";
 
-      if (asset && !forceMock && !mockMode) {
+      if (asset && !useMock) {
         const rawMime = (asset.mimeType || "image/jpeg").toLowerCase();
-        const safeMime =
-          rawMime.includes("png")
-            ? "image/png"
-            : rawMime.includes("webp")
-              ? "image/webp"
-              : "image/jpeg";
-        const safeName =
+        safeMime = rawMime.includes("png")
+          ? "image/png"
+          : rawMime.includes("webp")
+            ? "image/webp"
+            : "image/jpeg";
+        safeName =
           safeMime === "image/png"
             ? "ride-photo.png"
             : safeMime === "image/webp"
               ? "ride-photo.webp"
               : "ride-photo.jpg";
-        form.append("file", {
-          uri: asset.uri,
-          name: safeName,
-          type: safeMime,
-        } as unknown as Blob);
+
+        imageBase64 = asset.base64 || undefined;
+        if (!imageBase64 && asset.uri) {
+          const localFile = new File(asset.uri);
+          imageBase64 = await localFile.base64();
+        }
       }
 
       const res = await fetch(`${API_BASE_URL}/api/doc-scan`, {
         method: "POST",
-        body: form,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          language,
+          mock: useMock,
+          ...(imageBase64
+            ? { imageBase64, mimeType: safeMime, filename: safeName }
+            : {}),
+        }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         ride?: ScannedRideInfo;
@@ -115,7 +129,8 @@ export default function RideScanModal({
     }
     const result = await ImagePicker.launchCameraAsync({
       mediaTypes: ["images"],
-      quality: 0.75,
+      quality: 0.55,
+      base64: true,
     });
     if (result.canceled || !result.assets?.[0]) return;
     await uploadScan(result.assets[0], false);
@@ -137,7 +152,8 @@ export default function RideScanModal({
     }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
-      quality: 0.8,
+      quality: 0.6,
+      base64: true,
     });
     if (result.canceled || !result.assets?.[0]) return;
     await uploadScan(result.assets[0], false);
