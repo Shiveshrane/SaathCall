@@ -12,8 +12,11 @@ export type CallSafetyMode = "safety" | "bailout";
 
 export type DisguiseTriggerTiming = "random_1_10s" | "instant";
 
+export type DecoyAppPreset = "Calculator" | "Journal" | "Notes";
+
 export type AppScreen =
   | "MAIN_TABS"
+  | "DECOY_CRASH"
   | "CALCULATOR"
   | "INCOMING_CALL"
   | "ACTIVE_CALL";

@@ -32,7 +32,7 @@ interface HomeTabProps {
   onCallNow: (persona: PersonaConfig) => void;
   onRingRandom: (persona: PersonaConfig, delaySec?: number) => void;
   onCancelArm: () => void;
-  onOpenCalculator: () => void;
+  onOpenDecoySetup: () => void;
   onOpenSafeEndPin: () => void;
   onOpenRideScan: () => void;
   onOpenIncidentLog: () => void;
@@ -79,7 +79,7 @@ export default function HomeTab({
   onCallNow,
   onRingRandom,
   onCancelArm,
-  onOpenCalculator,
+  onOpenDecoySetup,
   onOpenSafeEndPin,
   onOpenRideScan,
   onOpenIncidentLog,
@@ -174,12 +174,12 @@ export default function HomeTab({
         </View>
         <TouchableOpacity
           style={styles.iconBtn}
-          onPress={onOpenCalculator}
+          onPress={onOpenDecoySetup}
           activeOpacity={0.75}
-          accessibilityLabel="Open calculator disguise"
+          accessibilityLabel="Set up decoy home screen shortcut"
         >
           <Ionicons
-            name="calculator-outline"
+            name="apps-outline"
             size={19}
             color={THEME.textPrimary}
           />
@@ -512,37 +512,26 @@ export default function HomeTab({
           />
         </View>
         <View style={styles.divider} />
-        <View style={styles.groupRow}>
+        <TouchableOpacity
+          style={styles.groupRow}
+          onPress={onOpenDecoySetup}
+          activeOpacity={0.75}
+        >
           <View style={[styles.rowIcon, { backgroundColor: THEME.accentSoft }]}>
             <Ionicons name="calculator-outline" size={15} color={THEME.accent} />
           </View>
           <View style={styles.groupText}>
-            <Text style={styles.groupTitle}>Open as Calculator</Text>
-            <Text style={styles.groupSub}>Long-press AC to come back here</Text>
+            <Text style={styles.groupTitle}>Decoy Home Screen Icon</Text>
+            <Text style={styles.groupSub}>
+              Calculator / Journal → Send Diagnostic → random caller
+            </Text>
           </View>
-          <Switch
-            value={config.launchAsCalculator}
-            onValueChange={(v) => onUpdateConfig({ launchAsCalculator: v })}
-            trackColor={{ false: THEME.switchOff, true: THEME.accent }}
-            thumbColor="#fff"
+          <Ionicons
+            name="chevron-forward"
+            size={17}
+            color={THEME.textMuted}
           />
-        </View>
-        <View style={styles.divider} />
-        <View style={styles.groupRow}>
-          <View style={[styles.rowIcon, { backgroundColor: THEME.mistSoft }]}>
-            <Ionicons name="refresh-outline" size={15} color={THEME.mist} />
-          </View>
-          <View style={styles.groupText}>
-            <Text style={styles.groupTitle}>Fake &quot;Retry&quot; screen</Text>
-            <Text style={styles.groupSub}>Tap Retry twice to get a call</Text>
-          </View>
-          <Switch
-            value={config.failToOpenEnabled}
-            onValueChange={(v) => onUpdateConfig({ failToOpenEnabled: v })}
-            trackColor={{ false: THEME.switchOff, true: THEME.mist }}
-            thumbColor="#fff"
-          />
-        </View>
+        </TouchableOpacity>
       </View>
     </ScrollView>
   );

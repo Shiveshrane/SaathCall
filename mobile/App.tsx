@@ -3,18 +3,21 @@ import { StatusBar } from "expo-status-bar";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Linking,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import DecoyShortcutModal from "./src/components/DecoyShortcutModal";
 import IncidentReportModal from "./src/components/IncidentReportModal";
 import RideScanModal from "./src/components/RideScanModal";
 import SafeEndPinModal from "./src/components/SafeEndPinModal";
 import { createDefaultMobileConfig } from "./src/constants/defaults";
 import ActiveCallScreen from "./src/screens/ActiveCallScreen";
 import CalculatorDisguiseScreen from "./src/screens/CalculatorDisguiseScreen";
+import DecoyCrashScreen from "./src/screens/DecoyCrashScreen";
 import FamilyTab from "./src/screens/FamilyTab";
 import HomeTab from "./src/screens/HomeTab";
 import IncomingCallScreen from "./src/screens/IncomingCallScreen";
@@ -31,6 +34,7 @@ import { loadDeviceConfig, saveDeviceConfig } from "./src/storage/deviceVault";
 import { THEME } from "./src/theme";
 import type {
   AppScreen,
+  DecoyAppPreset,
   MainTab,
   MobileAppConfig,
   PersonaConfig,
@@ -38,6 +42,19 @@ import type {
   TelemetryPoint,
   TurnAnalysisPayload,
 } from "./src/types";
+
+function parseDecoyDeepLink(url: string | null | undefined): DecoyAppPreset | null {
+  if (!url) return null;
+  const lower = url.toLowerCase();
+  if (!lower.includes("saathcall://decoy") && !lower.includes("/decoy")) {
+    return null;
+  }
+  const match = url.match(/[?&]app=([^&]+)/i);
+  const raw = match ? decodeURIComponent(match[1]).trim().toLowerCase() : "";
+  if (raw === "journal") return "Journal";
+  if (raw === "notes") return "Notes";
+  return "Calculator";
+}
 
 export default function App() {
   const [config, setConfig] = useState<MobileAppConfig>(() =>
@@ -64,27 +81,50 @@ export default function App() {
   const [incidentModalOpen, setIncidentModalOpen] = useState(false);
   const [postSafeOffer, setPostSafeOffer] = useState(false);
 
+  // External Home-Screen Decoy Trigger (saathcall://decoy?app=Calculator)
+  const [decoyModalOpen, setDecoyModalOpen] = useState(false);
+  const [decoyAppName, setDecoyAppName] = useState<DecoyAppPreset>("Calculator");
+
   const ringTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastLocRef = useRef<TelemetryPoint | null>(null);
   const activeTripRef = useRef<string | null>(null);
   const scannedRideRef = useRef<ScannedRideInfo | null>(null);
   scannedRideRef.current = scannedRide;
+  const lastRandomPersonaIdRef = useRef<string | null>(null);
+  const forceSafetyNextCallRef = useRef(false);
   const configRef = useRef(config);
   configRef.current = config;
 
   useEffect(() => {
-    void loadDeviceConfig().then((loaded) => {
-      setConfig(loaded);
-      const initial =
-        loaded.personas.find((p) => p.id === loaded.defaultPersonaId) ??
-        loaded.personas[0];
-      setActivePersona(initial);
-      if (loaded.launchAsCalculator) {
-        setScreen("CALCULATOR");
+    void Promise.all([loadDeviceConfig(), Linking.getInitialURL()]).then(
+      ([loaded, initialUrl]) => {
+        setConfig(loaded);
+        const initial =
+          loaded.personas.find((p) => p.id === loaded.defaultPersonaId) ??
+          loaded.personas[0];
+        setActivePersona(initial);
+
+        // Only enter Decoy Crash if launched via a Home Screen decoy shortcut;
+        // opening the normal SaathCall icon ALWAYS opens the normal app.
+        const decoyPreset = parseDecoyDeepLink(initialUrl);
+        if (decoyPreset) {
+          setDecoyAppName(decoyPreset);
+          setScreen("DECOY_CRASH");
+        }
+        setReady(true);
+      },
+    );
+
+    const sub = Linking.addEventListener("url", ({ url }) => {
+      const decoyPreset = parseDecoyDeepLink(url);
+      if (decoyPreset) {
+        setDecoyAppName(decoyPreset);
+        setScreen("DECOY_CRASH");
       }
-      setReady(true);
     });
+
     return () => {
+      sub.remove();
       if (ringTimerRef.current) clearTimeout(ringTimerRef.current);
     };
   }, []);
@@ -109,9 +149,13 @@ export default function App() {
     setArmedHint(null);
   };
 
-  const beginSafetyTripIfNeeded = (persona: PersonaConfig, reason: string) => {
+  const beginSafetyTripIfNeeded = (
+    persona: PersonaConfig,
+    reason: string,
+    forceSafety = false,
+  ) => {
     const cfg = configRef.current;
-    if (cfg.callMode === "bailout") return;
+    if (!forceSafety && cfg.callMode === "bailout") return;
     if (activeTripRef.current) return;
 
     const tripCode = generateOneTimeTripCode();
@@ -142,6 +186,28 @@ export default function App() {
         setGpsStatus("Confirmed safe by family — GPS stopped.");
       },
     });
+  };
+
+  const pickRandomUserPersona = (): PersonaConfig => {
+    const all = configRef.current.personas;
+    const safetyPool = all.filter((p) => !p.isBailoutPreset);
+    const pool = safetyPool.length > 0 ? safetyPool : all;
+    const withoutPrev =
+      pool.length > 1
+        ? pool.filter((p) => p.id !== lastRandomPersonaIdRef.current)
+        : pool;
+    const chosen =
+      withoutPrev[Math.floor(Math.random() * withoutPrev.length)] ?? pool[0];
+    lastRandomPersonaIdRef.current = chosen.id;
+    return chosen;
+  };
+
+  const handleDecoyDiagnosticTrigger = () => {
+    clearRingTimer();
+    const randomPersona = pickRandomUserPersona();
+    forceSafetyNextCallRef.current = true;
+    setActivePersona(randomPersona);
+    setScreen("INCOMING_CALL");
   };
 
   const handleCallNow = (persona: PersonaConfig) => {
@@ -215,19 +281,18 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      {screen === "CALCULATOR" ? (
+      {screen === "DECOY_CRASH" ? (
+        <DecoyCrashScreen
+          appName={decoyAppName}
+          onSendDiagnostic={handleDecoyDiagnosticTrigger}
+          onDismiss={() => setScreen("MAIN_TABS")}
+        />
+      ) : screen === "CALCULATOR" ? (
         <CalculatorDisguiseScreen
           failToOpenEnabled={config.failToOpenEnabled}
           safeEndPin={config.safeEndPin}
           isCovertSosLive={isCovertSosLive}
-          onTriggerDecoyCall={() => {
-            const target =
-              config.personas.find((p) => p.id === config.defaultPersonaId) ??
-              config.personas[0];
-            clearRingTimer();
-            setActivePersona(target);
-            setScreen("INCOMING_CALL");
-          }}
+          onTriggerDecoyCall={handleDecoyDiagnosticTrigger}
           onOpenSafeEndPin={() => setPinModalOpen(true)}
           onExitToSetup={() => setScreen("MAIN_TABS")}
         />
@@ -235,15 +300,21 @@ export default function App() {
         <IncomingCallScreen
           persona={activePersona}
           onAccept={() => {
+            const forceSafety = forceSafetyNextCallRef.current;
+            forceSafetyNextCallRef.current = false;
             setScreen("ACTIVE_CALL");
             beginSafetyTripIfNeeded(
               activePersona,
-              `Decoy call picked up (${activePersona.displayName}) — live GPS active`,
+              forceSafety
+                ? `Decoy shortcut (${decoyAppName}) → ${activePersona.displayName} call active`
+                : `Decoy call picked up (${activePersona.displayName}) — live GPS active`,
+              forceSafety,
             );
           }}
-          onDecline={() =>
-            setScreen(config.launchAsCalculator ? "CALCULATOR" : "MAIN_TABS")
-          }
+          onDecline={() => {
+            forceSafetyNextCallRef.current = false;
+            setScreen("MAIN_TABS");
+          }}
         />
       ) : screen === "ACTIVE_CALL" ? (
         <ActiveCallScreen
@@ -252,15 +323,13 @@ export default function App() {
           catchphrases={config.catchphrases}
           language={config.preferredLanguage}
           mockMode={config.mockMode}
-          callMode={config.callMode}
+          callMode={isCovertSosLive ? "safety" : config.callMode}
           isCovertSosLive={isCovertSosLive}
           isPrismEscalated={isPrismEscalated}
           safeEndPin={config.safeEndPin}
           onPinSafeEnd={handleConfirmSafeEnd}
           onVoiceTurnAnalyzed={handleVoiceTurnAnalyzed}
-          onEndCall={() =>
-            setScreen(config.launchAsCalculator ? "CALCULATOR" : "MAIN_TABS")
-          }
+          onEndCall={() => setScreen("MAIN_TABS")}
         />
       ) : (
         <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
@@ -279,7 +348,7 @@ export default function App() {
                 onCallNow={handleCallNow}
                 onRingRandom={handleRingRandom}
                 onCancelArm={clearRingTimer}
-                onOpenCalculator={() => setScreen("CALCULATOR")}
+                onOpenDecoySetup={() => setDecoyModalOpen(true)}
                 onOpenSafeEndPin={() => setPinModalOpen(true)}
                 onOpenRideScan={() => setRideScanOpen(true)}
                 onOpenIncidentLog={() => setIncidentModalOpen(true)}
@@ -356,6 +425,19 @@ export default function App() {
         mockMode={config.mockMode}
         language={config.preferredLanguage}
         onClose={() => setIncidentModalOpen(false)}
+      />
+
+      <DecoyShortcutModal
+        visible={decoyModalOpen}
+        personaCount={
+          config.personas.filter((p) => !p.isBailoutPreset).length ||
+          config.personas.length
+        }
+        onPreviewDecoy={(preset) => {
+          setDecoyAppName(preset);
+          setScreen("DECOY_CRASH");
+        }}
+        onClose={() => setDecoyModalOpen(false)}
       />
     </SafeAreaProvider>
   );

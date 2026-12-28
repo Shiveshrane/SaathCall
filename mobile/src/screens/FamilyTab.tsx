@@ -27,6 +27,7 @@ interface FamilyTabProps {
 export default function FamilyTab({ config, onSaveConfig }: FamilyTabProps) {
   const [draft, setDraft] = useState<MobileAppConfig>(config);
   const [newPhrase, setNewPhrase] = useState("");
+  const [showPin, setShowPin] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [testingTg, setTestingTg] = useState(false);
 
@@ -158,22 +159,36 @@ export default function FamilyTab({ config, onSaveConfig }: FamilyTabProps) {
 
           <View style={styles.fieldRow}>
             <Text style={styles.fieldLabel}>Safe-End PIN</Text>
-            <TextInput
-              style={[
-                styles.fieldInput,
-                { fontFamily: "Courier", letterSpacing: 5 },
-              ]}
-              value={draft.safeEndPin}
-              keyboardType="number-pad"
-              maxLength={4}
-              secureTextEntry
-              onChangeText={(v) =>
-                setDraft({ ...draft, safeEndPin: v.replace(/\D/g, "") })
-              }
-              placeholder="2580"
-              placeholderTextColor={THEME.textMuted}
-              textAlign="right"
-            />
+            <View style={styles.pinInputWrap}>
+              <TextInput
+                style={[
+                  styles.fieldInput,
+                  { fontFamily: "Courier", letterSpacing: showPin ? 6 : 5 },
+                ]}
+                value={draft.safeEndPin}
+                keyboardType="number-pad"
+                maxLength={4}
+                secureTextEntry={!showPin}
+                onChangeText={(v) =>
+                  setDraft({ ...draft, safeEndPin: v.replace(/\D/g, "") })
+                }
+                placeholder="2580"
+                placeholderTextColor={THEME.textMuted}
+                textAlign="right"
+              />
+              <TouchableOpacity
+                onPress={() => setShowPin((prev) => !prev)}
+                hitSlop={10}
+                style={styles.eyeBtn}
+                accessibilityLabel={showPin ? "Hide PIN" : "Show PIN"}
+              >
+                <Ionicons
+                  name={showPin ? "eye-off-outline" : "eye-outline"}
+                  size={19}
+                  color={showPin ? THEME.accent : THEME.textSecondary}
+                />
+              </TouchableOpacity>
+            </View>
           </View>
 
           <View style={styles.hairline} />
@@ -513,6 +528,16 @@ const styles = StyleSheet.create({
     color: THEME.textPrimary,
     fontSize: 14.5,
     paddingVertical: 2,
+  },
+  pinInputWrap: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 10,
+  },
+  eyeBtn: {
+    padding: 4,
   },
   hairline: {
     height: StyleSheet.hairlineWidth,
