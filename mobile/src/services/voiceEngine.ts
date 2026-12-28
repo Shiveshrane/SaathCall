@@ -246,6 +246,7 @@ export class HybridVoiceSession {
 
       return true;
     } catch (err) {
+      console.warn("[VoiceEngine] Native Voice Agent failed:", err);
       if (this.nativeAgent) {
         await this.nativeAgent.stop().catch(() => {});
         this.nativeAgent = null;

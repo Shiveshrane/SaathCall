@@ -3,7 +3,10 @@ import { NextResponse } from "next/server";
 export const dynamic = "force-dynamic";
 
 function readVoiceAgentEnv() {
-  const apiKey = process.env.SARVAM_API_KEY?.trim() || "";
+  const apiKey =
+    process.env.SARVAM_VOICE_AGENT_API_KEY?.trim() ||
+    process.env.SARVAM_API_KEY?.trim() ||
+    "";
   const orgId = process.env.SARVAM_AGENT_ORG_ID?.trim() || "";
   const workspaceId = process.env.SARVAM_AGENT_WORKSPACE_ID?.trim() || "";
   const appId = process.env.SARVAM_AGENT_APP_ID?.trim() || "";
