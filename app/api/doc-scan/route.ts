@@ -3,6 +3,7 @@ import { isSarvamConfigured, sarvamDocumentScan } from "@/lib/sarvam";
 import type { ScannedRideInfo, SupportedLanguage } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 const MAX_FILE_BYTES = 6 * 1024 * 1024; // 6 MB
 

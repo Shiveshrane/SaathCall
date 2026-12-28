@@ -3,6 +3,7 @@ import { isSarvamConfigured, sarvamDictateIncident } from "@/lib/sarvam";
 import type { SupportedLanguage, VoiceIncidentReport } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024; // 5 MB (~30s WAV/WebM)
 
