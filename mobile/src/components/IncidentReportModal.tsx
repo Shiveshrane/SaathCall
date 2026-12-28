@@ -37,6 +37,14 @@ interface IncidentReportModalProps {
 
 const MAX_RECORD_SEC = 28;
 
+const SPEECH_RECORDING_OPTIONS = {
+  ...RecordingPresets.HIGH_QUALITY,
+  extension: ".m4a",
+  sampleRate: 16000,
+  numberOfChannels: 1,
+  bitRate: 32000,
+};
+
 export default function IncidentReportModal({
   visible,
   mockMode,
@@ -144,8 +152,8 @@ export default function IncidentReportModal({
         allowsRecording: true,
         shouldPlayInBackground: false,
       });
-      const rec = new AudioModule.AudioRecorder(RecordingPresets.HIGH_QUALITY);
-      await rec.prepareToRecordAsync();
+      const rec = new AudioModule.AudioRecorder(SPEECH_RECORDING_OPTIONS);
+      await rec.prepareToRecordAsync(SPEECH_RECORDING_OPTIONS);
       rec.record();
       recorderRef.current = rec;
       setRecording(true);
