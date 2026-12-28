@@ -28,6 +28,7 @@ import {
 } from "./src/services/locationService";
 import { isExpoGoRuntime } from "./src/services/voiceEngine";
 import { loadDeviceConfig, saveDeviceConfig } from "./src/storage/deviceVault";
+import { THEME } from "./src/theme";
 import type {
   AppScreen,
   MainTab,
@@ -290,11 +291,11 @@ export default function App() {
             )}
           </View>
 
-          <SafeAreaView edges={["bottom"]} style={styles.tabBarWrap}>
-            <View style={styles.tabBar}>
+          <SafeAreaView edges={["bottom"]} style={styles.tabDockWrap} pointerEvents="box-none">
+            <View style={styles.tabDock}>
               <TabItem
-                icon="home-outline"
-                activeIcon="home"
+                icon="shield-outline"
+                activeIcon="shield"
                 label="Home"
                 active={activeTab === "home"}
                 onPress={() => setActiveTab("home")}
@@ -302,14 +303,14 @@ export default function App() {
               <TabItem
                 icon="people-outline"
                 activeIcon="people"
-                label="Family"
+                label="Vault"
                 active={activeTab === "family"}
                 onPress={() => setActiveTab("family")}
               />
               <TabItem
-                icon="person-circle-outline"
-                activeIcon="person-circle"
-                label="Personas"
+                icon="call-outline"
+                activeIcon="call"
+                label="Callers"
                 active={activeTab === "personas"}
                 onPress={() => setActiveTab("personas")}
               />
@@ -367,14 +368,14 @@ function TabItem({
 }) {
   return (
     <TouchableOpacity
-      style={styles.tabItem}
+      style={[styles.tabItem, active && styles.tabItemActive]}
       onPress={onPress}
-      activeOpacity={0.7}
+      activeOpacity={0.75}
     >
       <Ionicons
         name={active ? activeIcon : icon}
-        size={20}
-        color={active ? "#34d399" : "#71717a"}
+        size={19}
+        color={active ? THEME.emeraldBright : THEME.textMuted}
       />
       <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
         {label}
@@ -386,44 +387,61 @@ function TabItem({
 const styles = StyleSheet.create({
   loading: {
     flex: 1,
-    backgroundColor: "#0a0a0f",
+    backgroundColor: THEME.bg,
     justifyContent: "center",
     alignItems: "center",
     gap: 12,
   },
   loadingText: {
-    color: "#a1a1aa",
+    color: THEME.textSecondary,
     fontSize: 13,
   },
   root: {
     flex: 1,
-    backgroundColor: "#0a0a0f",
+    backgroundColor: THEME.bg,
   },
   content: {
     flex: 1,
   },
-  tabBarWrap: {
-    backgroundColor: "#0c0e14",
-    borderTopWidth: 1,
-    borderTopColor: "#1f222b",
+  tabDockWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 24,
+    paddingBottom: 8,
   },
-  tabBar: {
+  tabDock: {
     flexDirection: "row",
-    paddingTop: 8,
-    paddingBottom: 6,
+    backgroundColor: "rgba(15,18,27,0.95)",
+    borderRadius: THEME.radiusPill,
+    borderWidth: 1,
+    borderColor: THEME.hairlineStrong,
+    padding: 5,
+    gap: 4,
+    shadowColor: "#000",
+    shadowOpacity: 0.45,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
   },
   tabItem: {
     flex: 1,
+    flexDirection: "row",
     alignItems: "center",
-    gap: 3,
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: THEME.radiusPill,
+  },
+  tabItemActive: {
+    backgroundColor: THEME.emeraldSoft,
   },
   tabLabel: {
-    color: "#71717a",
-    fontSize: 11,
-    fontWeight: "500",
+    color: THEME.textMuted,
+    fontSize: 12.5,
+    fontWeight: "600",
   },
   tabLabelActive: {
-    color: "#34d399",
-    fontWeight: "600",
+    color: THEME.emeraldBright,
   },
 });

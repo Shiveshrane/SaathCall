@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { API_BASE_URL } from "../constants/defaults";
+import { THEME } from "../theme";
 import type { ScannedRideInfo, SupportedLanguage } from "../types";
 
 type ImagePickerModule = typeof import("expo-image-picker");
@@ -151,6 +152,7 @@ export default function RideScanModal({
     >
       <Pressable style={styles.backdrop} onPress={onClose}>
         <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
+          <View style={styles.handle} />
           <View style={styles.head}>
             <View style={{ flex: 1 }}>
               <View style={styles.titleRow}>
@@ -267,18 +269,27 @@ export default function RideScanModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.78)",
+    backgroundColor: "rgba(3,4,7,0.82)",
     justifyContent: "flex-end",
   },
   sheet: {
-    backgroundColor: "#0d1017",
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    backgroundColor: THEME.surface,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
     borderWidth: 1,
-    borderColor: "#27272a",
-    padding: 20,
-    paddingBottom: 34,
-    gap: 12,
+    borderColor: THEME.hairlineStrong,
+    paddingHorizontal: 22,
+    paddingTop: 12,
+    paddingBottom: 36,
+    gap: 14,
+  },
+  handle: {
+    alignSelf: "center",
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    marginBottom: 4,
   },
   head: {
     flexDirection: "row",
@@ -288,53 +299,54 @@ const styles = StyleSheet.create({
   titleRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 7,
   },
   title: {
-    color: "#ffffff",
-    fontSize: 16,
+    color: THEME.textPrimary,
+    fontSize: 18,
     fontWeight: "700",
+    letterSpacing: -0.3,
   },
   sub: {
-    color: "#a1a1aa",
-    fontSize: 11,
+    color: THEME.textSecondary,
+    fontSize: 12,
     marginTop: 4,
-    lineHeight: 16,
+    lineHeight: 17,
   },
   btnGrid: {
     flexDirection: "row",
-    gap: 10,
+    gap: 12,
     marginTop: 4,
   },
   pickBtn: {
     flex: 1,
-    backgroundColor: "#18181b",
-    borderRadius: 18,
+    backgroundColor: THEME.surfaceGlassStrong,
+    borderRadius: THEME.radiusLg,
     borderWidth: 1,
-    borderColor: "#27272a",
-    paddingVertical: 18,
+    borderColor: THEME.hairline,
+    paddingVertical: 20,
     alignItems: "center",
-    gap: 8,
+    gap: 9,
   },
   pickBtnText: {
-    color: "#f4f4f5",
-    fontSize: 12,
+    color: THEME.textPrimary,
+    fontSize: 12.5,
     fontWeight: "600",
   },
   sampleBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
-    backgroundColor: "rgba(16,185,129,0.12)",
-    borderRadius: 14,
+    gap: 7,
+    backgroundColor: THEME.emeraldSoft,
+    borderRadius: THEME.radiusPill,
     borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.3)",
-    paddingVertical: 11,
+    borderColor: THEME.emeraldBorder,
+    paddingVertical: 12,
   },
   sampleBtnText: {
-    color: "#6ee7b7",
-    fontSize: 12,
+    color: THEME.emeraldBright,
+    fontSize: 12.5,
     fontWeight: "600",
   },
   busyBox: {
@@ -342,27 +354,27 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: "rgba(14,165,233,0.12)",
-    borderRadius: 14,
+    backgroundColor: THEME.skySoft,
+    borderRadius: THEME.radiusPill,
     paddingVertical: 12,
   },
   busyText: {
     color: "#bae6fd",
-    fontSize: 12,
+    fontSize: 12.5,
   },
   errorText: {
     color: "#fda4af",
     fontSize: 12,
-    backgroundColor: "rgba(225,29,72,0.14)",
-    borderRadius: 12,
-    padding: 10,
+    backgroundColor: THEME.roseSoft,
+    borderRadius: THEME.radiusMd,
+    padding: 12,
   },
   rideCard: {
-    backgroundColor: "rgba(6,78,59,0.22)",
-    borderRadius: 18,
+    backgroundColor: "rgba(6,78,59,0.26)",
+    borderRadius: THEME.radiusLg,
     borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.35)",
-    padding: 14,
+    borderColor: THEME.emeraldBorder,
+    padding: 16,
     gap: 6,
   },
   rideHead: {
@@ -371,23 +383,23 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   rideBadge: {
-    color: "#6ee7b7",
-    fontSize: 12,
+    color: THEME.emeraldBright,
+    fontSize: 12.5,
     fontWeight: "700",
   },
   sourceTag: {
-    color: "#a1a1aa",
-    fontSize: 10,
+    color: THEME.textSecondary,
+    fontSize: 10.5,
     fontFamily: "Courier",
   },
   plateText: {
-    color: "#ffffff",
-    fontSize: 14,
+    color: THEME.textPrimary,
+    fontSize: 16,
     fontWeight: "700",
   },
   detailText: {
-    color: "#d4d4d8",
-    fontSize: 12,
+    color: "#cbd5e1",
+    fontSize: 12.5,
   },
   rideFoot: {
     flexDirection: "row",

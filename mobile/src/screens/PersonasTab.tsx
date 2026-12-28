@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
 import React, { useState } from "react";
 import {
   ScrollView,
@@ -10,6 +11,7 @@ import {
   View,
 } from "react-native";
 import { AVATAR_COLORS, LANGUAGE_OPTIONS } from "../constants/defaults";
+import { THEME } from "../theme";
 import type {
   MobileAppConfig,
   PersonaConfig,
@@ -29,9 +31,7 @@ export default function PersonasTab({
   onTestCall,
 }: PersonasTabProps) {
   const [draft, setDraft] = useState<PersonaConfig[]>(config.personas);
-  const [expandedId, setExpandedId] = useState<string | null>(
-    config.personas[0]?.id ?? null,
-  );
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [savedBanner, setSavedBanner] = useState(false);
 
   const update = (id: string, patch: Partial<PersonaConfig>) => {
@@ -39,6 +39,7 @@ export default function PersonasTab({
   };
 
   const addPersona = () => {
+    void Haptics.selectionAsync();
     const newId = `persona-${Date.now()}`;
     const item: PersonaConfig = {
       id: newId,
@@ -63,130 +64,213 @@ export default function PersonasTab({
   };
 
   const handleSave = async () => {
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     await onSaveConfig({ ...config, personas: draft });
     setSavedBanner(true);
     setTimeout(() => setSavedBanner(false), 2200);
   };
 
+  const getInitials = (name: string) =>
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((s) => s[0]?.toUpperCase() || "")
+      .join("") || "?";
+
   return (
     <ScrollView
       contentContainerStyle={styles.scroll}
       showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
     >
-      <View style={styles.card}>
-        <View style={styles.head}>
-          <View>
-            <Text style={styles.title}>Decoy &amp; Bailout Personas ({draft.length})</Text>
-            <Text style={styles.sub}>
-              Stored privately in SQLite on this phone.
-            </Text>
-          </View>
-          <TouchableOpacity style={styles.addBtn} onPress={addPersona}>
-            <Text style={styles.addBtnText}>+ Add</Text>
-          </TouchableOpacity>
+      {/* Large iOS Header */}
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.pageTitle}>Callers</Text>
+          <Text style={styles.pageSub}>
+            Tap any caller to customize voice &amp; script
+          </Text>
         </View>
+        <TouchableOpacity
+          style={styles.addPill}
+          onPress={addPersona}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="add" size={16} color={THEME.emeraldBright} />
+          <Text style={styles.addPillText}>New</Text>
+        </TouchableOpacity>
+      </View>
 
+      {savedBanner && (
+        <View style={styles.toast}>
+          <Ionicons
+            name="checkmark-circle"
+            size={15}
+            color={THEME.emeraldBright}
+          />
+          <Text style={styles.toastText}>Callers saved privately on device.</Text>
+        </View>
+      )}
+
+      {/* Clean List of Callers */}
+      <View style={styles.list}>
         {draft.map((p) => {
           const open = expandedId === p.id;
           return (
-            <View key={p.id} style={styles.pBox}>
-              <View style={styles.pHeader}>
+            <View key={p.id} style={styles.callerCard}>
+              <View style={styles.callerRow}>
                 <TouchableOpacity
-                  style={styles.pTitleTouch}
-                  onPress={() => setExpandedId(open ? null : p.id)}
+                  style={styles.callerTap}
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    setExpandedId(open ? null : p.id);
+                  }}
+                  activeOpacity={0.75}
                 >
                   <View style={[styles.avatar, { backgroundColor: p.avatarBg }]}>
-                    <Ionicons name="person" size={18} color="#fff" />
+                    <Text style={styles.avatarInitials}>
+                      {getInitials(p.displayName)}
+                    </Text>
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.pName}>{p.displayName}</Text>
-                    <Text style={styles.pMeta}>
-                      {p.relationLabel} • {p.isBailoutPreset ? "Bailout" : "Safety"}
+                    <View style={styles.nameRow}>
+                      <Text style={styles.callerName}>{p.displayName}</Text>
+                      <View
+                        style={[
+                          styles.tag,
+                          p.isBailoutPreset ? styles.tagBailout : styles.tagSafety,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.tagText,
+                            {
+                              color: p.isBailoutPreset
+                                ? THEME.sky
+                                : THEME.emeraldBright,
+                            },
+                          ]}
+                        >
+                          {p.isBailoutPreset ? "Bailout" : "Safety"}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={styles.callerMeta}>
+                      {p.relationLabel} • {p.voiceGender === "male" ? "Male" : "Female"} •{" "}
+                      {p.language.split("-")[0].toUpperCase()}
                     </Text>
                   </View>
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={styles.testBtn}
+                  style={styles.callCircle}
                   onPress={() => onTestCall(p)}
+                  activeOpacity={0.8}
                 >
-                  <Ionicons name="call" size={12} color="#fff" />
-                  <Text style={styles.testBtnText}>Test</Text>
+                  <Ionicons name="call" size={15} color="#022c22" />
                 </TouchableOpacity>
               </View>
 
               {open && (
                 <View style={styles.editor}>
-                  <View style={styles.row2}>
+                  <View style={styles.hairlineFull} />
+                  <View style={styles.fieldRow}>
+                    <Text style={styles.fieldLabel}>Name</Text>
                     <TextInput
-                      style={[styles.input, { flex: 1 }]}
+                      style={styles.fieldInput}
                       value={p.displayName}
                       onChangeText={(v) => update(p.id, { displayName: v })}
-                      placeholder="Caller name"
-                      placeholderTextColor="#52525b"
+                      placeholder="Papa"
+                      placeholderTextColor={THEME.textMuted}
+                      textAlign="right"
                     />
+                  </View>
+                  <View style={styles.hairline} />
+                  <View style={styles.fieldRow}>
+                    <Text style={styles.fieldLabel}>Relation</Text>
                     <TextInput
-                      style={[styles.input, { flex: 1 }]}
+                      style={styles.fieldInput}
                       value={p.relationLabel}
                       onChangeText={(v) => update(p.id, { relationLabel: v })}
-                      placeholder="Relation"
-                      placeholderTextColor="#52525b"
+                      placeholder="Dad"
+                      placeholderTextColor={THEME.textMuted}
+                      textAlign="right"
+                    />
+                  </View>
+                  <View style={styles.hairline} />
+                  <View style={styles.fieldRow}>
+                    <Text style={styles.fieldLabel}>Caller ID</Text>
+                    <TextInput
+                      style={styles.fieldInput}
+                      value={p.phoneDisplay}
+                      onChangeText={(v) => update(p.id, { phoneDisplay: v })}
+                      placeholder="+91 98204 ••118"
+                      placeholderTextColor={THEME.textMuted}
+                      textAlign="right"
+                    />
+                  </View>
+                  <View style={styles.hairline} />
+                  <View style={styles.scriptBox}>
+                    <Text style={styles.fieldLabel}>Opening Greeting</Text>
+                    <TextInput
+                      style={styles.scriptInput}
+                      value={p.openingLine}
+                      onChangeText={(v) => update(p.id, { openingLine: v })}
+                      placeholder="Hello beta? Kahan pahunche?"
+                      placeholderTextColor={THEME.textMuted}
                     />
                   </View>
 
-                  <TextInput
-                    style={styles.input}
-                    value={p.phoneDisplay}
-                    onChangeText={(v) => update(p.id, { phoneDisplay: v })}
-                    placeholder="+91 98204 ••118"
-                    placeholderTextColor="#52525b"
-                  />
-
-                  <TextInput
-                    style={styles.input}
-                    value={p.openingLine}
-                    onChangeText={(v) => update(p.id, { openingLine: v })}
-                    placeholder="Opening line"
-                    placeholderTextColor="#52525b"
-                  />
-
-                  <View style={styles.row2}>
-                    {(["female", "male"] as VoiceGender[]).map((g) => (
-                      <TouchableOpacity
-                        key={g}
-                        onPress={() => update(p.id, { voiceGender: g })}
-                        style={[
-                          styles.genderBtn,
-                          p.voiceGender === g && styles.genderBtnActive,
-                        ]}
-                      >
-                        <Text
+                  <View style={styles.segmentRow}>
+                    {(["female", "male"] as VoiceGender[]).map((g) => {
+                      const active = p.voiceGender === g;
+                      return (
+                        <TouchableOpacity
+                          key={g}
+                          onPress={() => update(p.id, { voiceGender: g })}
                           style={[
-                            styles.genderText,
-                            p.voiceGender === g && styles.genderTextActive,
+                            styles.voiceChip,
+                            active && styles.voiceChipActive,
                           ]}
                         >
-                          {g === "male" ? "Male voice" : "Female voice"}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
+                          <Text
+                            style={[
+                              styles.voiceChipText,
+                              active && styles.voiceChipTextActive,
+                            ]}
+                          >
+                            {g === "male" ? "Male Voice" : "Female Voice"}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
                   </View>
 
-                  <View style={styles.langRow}>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.langRow}
+                  >
                     {LANGUAGE_OPTIONS.map((l) => {
                       const active = p.language === l.code;
                       return (
                         <TouchableOpacity
                           key={l.code}
                           onPress={() =>
-                            update(p.id, { language: l.code as SupportedLanguage })
+                            update(p.id, {
+                              language: l.code as SupportedLanguage,
+                            })
                           }
-                          style={[styles.langChip, active && styles.genderBtnActive]}
+                          style={[
+                            styles.langPill,
+                            active && styles.voiceChipActive,
+                          ]}
                         >
                           <Text
                             style={[
-                              styles.genderText,
-                              active && styles.genderTextActive,
+                              styles.voiceChipText,
+                              active && styles.voiceChipTextActive,
                             ]}
                           >
                             {l.nativeLabel}
@@ -194,27 +278,33 @@ export default function PersonasTab({
                         </TouchableOpacity>
                       );
                     })}
-                  </View>
+                  </ScrollView>
 
-                  <View style={styles.bailoutToggleRow}>
-                    <Text style={styles.bailoutLabel}>
-                      Bailout preset (boss/roommate)
+                  <View style={styles.bailoutRow}>
+                    <Text style={styles.fieldLabel}>
+                      Social Bailout preset (no GPS)
                     </Text>
                     <Switch
                       value={Boolean(p.isBailoutPreset)}
-                      onValueChange={(v) => update(p.id, { isBailoutPreset: v })}
-                      trackColor={{ false: "#27272a", true: "#0284c7" }}
+                      onValueChange={(v) =>
+                        update(p.id, { isBailoutPreset: v })
+                      }
+                      trackColor={{ false: "#262a36", true: THEME.sky }}
                       thumbColor="#fff"
                     />
                   </View>
 
                   {draft.length > 1 && (
                     <TouchableOpacity
-                      style={styles.delBtn}
+                      style={styles.removeBtn}
                       onPress={() => remove(p.id)}
                     >
-                      <Ionicons name="trash-outline" size={14} color="#fb7185" />
-                      <Text style={styles.delText}>Remove Persona</Text>
+                      <Ionicons
+                        name="trash-outline"
+                        size={14}
+                        color={THEME.rose}
+                      />
+                      <Text style={styles.removeText}>Remove Caller</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -224,13 +314,13 @@ export default function PersonasTab({
         })}
       </View>
 
-      {savedBanner && (
-        <Text style={styles.savedText}>Personas saved on device.</Text>
-      )}
-
-      <TouchableOpacity style={styles.saveBtn} onPress={() => void handleSave()}>
-        <Ionicons name="save-outline" size={16} color="#fff" />
-        <Text style={styles.saveBtnText}>Save Personas On Device</Text>
+      <TouchableOpacity
+        style={styles.primarySaveBtn}
+        onPress={() => void handleSave()}
+        activeOpacity={0.85}
+      >
+        <Ionicons name="checkmark" size={18} color="#022c22" />
+        <Text style={styles.primarySaveText}>Save Callers On Device</Text>
       </TouchableOpacity>
     </ScrollView>
   );
@@ -238,185 +328,250 @@ export default function PersonasTab({
 
 const styles = StyleSheet.create({
   scroll: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 32,
-    gap: 12,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 112,
+    gap: 18,
   },
-  card: {
-    backgroundColor: "#11131a",
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: "#27272a",
-    padding: 14,
-    gap: 10,
-  },
-  head: {
+  header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
-  title: {
-    color: "#f4f4f5",
-    fontSize: 14,
-    fontWeight: "600",
+  pageTitle: {
+    color: THEME.textPrimary,
+    fontSize: 26,
+    fontWeight: "700",
+    letterSpacing: -0.6,
   },
-  sub: {
-    color: "#71717a",
-    fontSize: 11,
-  },
-  addBtn: {
-    backgroundColor: "rgba(16,185,129,0.18)",
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  addBtnText: {
-    color: "#6ee7b7",
+  pageSub: {
+    color: THEME.textMuted,
     fontSize: 12,
-    fontWeight: "600",
+    marginTop: 2,
   },
-  pBox: {
-    backgroundColor: "#151722",
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "#27272a",
-    overflow: "hidden",
-  },
-  pHeader: {
+  addPill: {
     flexDirection: "row",
     alignItems: "center",
-    padding: 10,
-    gap: 8,
+    gap: 4,
+    backgroundColor: THEME.emeraldSoft,
+    borderWidth: 1,
+    borderColor: THEME.emeraldBorder,
+    borderRadius: THEME.radiusPill,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
   },
-  pTitleTouch: {
+  addPillText: {
+    color: THEME.emeraldBright,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  toast: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: THEME.emeraldSoft,
+    borderWidth: 1,
+    borderColor: THEME.emeraldBorder,
+    borderRadius: THEME.radiusPill,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  toastText: {
+    color: "#d1fae5",
+    fontSize: 12.5,
+    fontWeight: "500",
+  },
+  list: {
+    gap: 12,
+  },
+  callerCard: {
+    backgroundColor: THEME.surface,
+    borderRadius: THEME.radiusLg,
+    borderWidth: 1,
+    borderColor: THEME.hairline,
+    overflow: "hidden",
+  },
+  callerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 14,
+    gap: 12,
+  },
+  callerTap: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 12,
   },
   avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     justifyContent: "center",
     alignItems: "center",
   },
-  pName: {
-    color: "#f4f4f5",
-    fontSize: 13,
-    fontWeight: "600",
+  avatarInitials: {
+    color: "#ffffff",
+    fontSize: 15,
+    fontWeight: "700",
   },
-  pMeta: {
-    color: "#71717a",
-    fontSize: 10,
-  },
-  testBtn: {
+  nameRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    backgroundColor: "#059669",
-    borderRadius: 9,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    gap: 7,
   },
-  testBtnText: {
-    color: "#fff",
-    fontSize: 11,
+  callerName: {
+    color: THEME.textPrimary,
+    fontSize: 15.5,
     fontWeight: "600",
+  },
+  tag: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: THEME.radiusPill,
+  },
+  tagSafety: {
+    backgroundColor: THEME.emeraldSoft,
+  },
+  tagBailout: {
+    backgroundColor: THEME.skySoft,
+  },
+  tagText: {
+    fontSize: 10,
+    fontWeight: "700",
+  },
+  callerMeta: {
+    color: THEME.textMuted,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  callCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: THEME.emeraldBright,
+    justifyContent: "center",
+    alignItems: "center",
   },
   editor: {
-    borderTopWidth: 1,
-    borderTopColor: "#27272a",
-    padding: 12,
-    gap: 8,
-    backgroundColor: "#0d0f16",
+    backgroundColor: "rgba(255,255,255,0.02)",
+    paddingBottom: 14,
   },
-  row2: {
+  hairlineFull: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: THEME.hairline,
+  },
+  hairline: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: THEME.hairline,
+    marginLeft: 16,
+  },
+  fieldRow: {
     flexDirection: "row",
-    gap: 8,
-  },
-  input: {
-    backgroundColor: "#18181b",
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#27272a",
-    color: "#f4f4f5",
-    fontSize: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  genderBtn: {
-    flex: 1,
     alignItems: "center",
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: "#27272a",
-    backgroundColor: "#18181b",
-    paddingVertical: 7,
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    gap: 12,
   },
-  genderBtnActive: {
-    borderColor: "rgba(16,185,129,0.6)",
-    backgroundColor: "rgba(16,185,129,0.16)",
+  fieldLabel: {
+    color: THEME.textSecondary,
+    fontSize: 13.5,
+    fontWeight: "500",
   },
-  genderText: {
-    color: "#a1a1aa",
-    fontSize: 11,
+  fieldInput: {
+    flex: 1,
+    color: THEME.textPrimary,
+    fontSize: 14,
   },
-  genderTextActive: {
-    color: "#6ee7b7",
-    fontWeight: "600",
-  },
-  langRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
+  scriptBox: {
+    paddingHorizontal: 16,
+    paddingVertical: 11,
     gap: 6,
   },
-  langChip: {
-    borderRadius: 8,
+  scriptInput: {
+    backgroundColor: THEME.surfaceGlass,
+    borderRadius: THEME.radiusSm,
     borderWidth: 1,
-    borderColor: "#27272a",
-    backgroundColor: "#18181b",
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+    borderColor: THEME.hairline,
+    color: THEME.textPrimary,
+    fontSize: 13.5,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
   },
-  bailoutToggleRow: {
+  segmentRow: {
+    flexDirection: "row",
+    gap: 8,
+    paddingHorizontal: 16,
+    marginTop: 4,
+  },
+  voiceChip: {
+    flex: 1,
+    alignItems: "center",
+    borderRadius: THEME.radiusPill,
+    backgroundColor: THEME.surfaceGlass,
+    borderWidth: 1,
+    borderColor: THEME.hairline,
+    paddingVertical: 8,
+  },
+  voiceChipActive: {
+    backgroundColor: THEME.emeraldSoft,
+    borderColor: THEME.emeraldBorder,
+  },
+  voiceChipText: {
+    color: THEME.textSecondary,
+    fontSize: 12,
+    fontWeight: "500",
+  },
+  voiceChipTextActive: {
+    color: THEME.emeraldBright,
+    fontWeight: "700",
+  },
+  langRow: {
+    gap: 7,
+    paddingHorizontal: 16,
+    marginTop: 10,
+  },
+  langPill: {
+    borderRadius: THEME.radiusPill,
+    backgroundColor: THEME.surfaceGlass,
+    borderWidth: 1,
+    borderColor: THEME.hairline,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  bailoutRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    paddingHorizontal: 16,
+    marginTop: 12,
   },
-  bailoutLabel: {
-    color: "#d4d4d8",
-    fontSize: 12,
-  },
-  delBtn: {
+  removeBtn: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "flex-end",
-    gap: 4,
-    paddingTop: 4,
+    justifyContent: "center",
+    gap: 5,
+    marginTop: 12,
+    paddingVertical: 6,
   },
-  delText: {
-    color: "#fb7185",
-    fontSize: 11,
+  removeText: {
+    color: THEME.rose,
+    fontSize: 12.5,
+    fontWeight: "600",
   },
-  savedText: {
-    color: "#6ee7b7",
-    fontSize: 12,
-    textAlign: "center",
-  },
-  saveBtn: {
+  primarySaveBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 7,
-    backgroundColor: "#059669",
-    borderRadius: 16,
-    paddingVertical: 14,
+    backgroundColor: THEME.emeraldBright,
+    borderRadius: THEME.radiusPill,
+    height: 52,
   },
-  saveBtnText: {
-    color: "#fff",
-    fontSize: 13,
+  primarySaveText: {
+    color: "#022c22",
+    fontSize: 15,
     fontWeight: "700",
   },
 });

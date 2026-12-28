@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import React from "react";
+import * as Haptics from "expo-haptics";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Linking,
   ScrollView,
@@ -10,6 +11,7 @@ import {
   View,
 } from "react-native";
 import { API_BASE_URL } from "../constants/defaults";
+import { THEME } from "../theme";
 import type {
   CallSafetyMode,
   MobileAppConfig,
@@ -58,336 +60,473 @@ export default function HomeTab({
 }: HomeTabProps) {
   const isBailout = config.callMode === "bailout";
 
-  // Show Bailout presets (Boss, Roommate) prominently in Bailout mode; family in Safety mode
-  const orderedPersonas = [...config.personas].sort((a, b) => {
-    const aMatch = Boolean(a.isBailoutPreset) === isBailout ? 0 : 1;
-    const bMatch = Boolean(b.isBailoutPreset) === isBailout ? 0 : 1;
-    return aMatch - bMatch;
-  });
+  const orderedPersonas = useMemo(
+    () =>
+      [...config.personas].sort((a, b) => {
+        const aMatch = Boolean(a.isBailoutPreset) === isBailout ? 0 : 1;
+        const bMatch = Boolean(b.isBailoutPreset) === isBailout ? 0 : 1;
+        return aMatch - bMatch;
+      }),
+    [config.personas, isBailout],
+  );
 
-  const liveSubtitle = config.mockMode
-    ? "Safe demo voice + simulated Prism"
-    : isExpoGo
-      ? "Expo Go Live • Saaras + 105B + Bulbul"
-      : "Native Voice Agent (90s Cap) + Prism";
+  const [selectedId, setSelectedId] = useState<string>(
+    orderedPersonas[0]?.id ?? "",
+  );
+
+  // Automatically highlight the top persona when switching between Safety & Bailout
+  useEffect(() => {
+    if (orderedPersonas[0]?.id) {
+      setSelectedId(orderedPersonas[0].id);
+    }
+  }, [isBailout, orderedPersonas]);
+
+  const selectedPersona =
+    orderedPersonas.find((p) => p.id === selectedId) ?? orderedPersonas[0];
 
   const openMap = () => {
     if (!activeTripCode) return;
     void Linking.openURL(`${API_BASE_URL}/family/${activeTripCode}`);
   };
 
+  const handleModeSwitch = (mode: CallSafetyMode) => {
+    if (mode === config.callMode) return;
+    void Haptics.selectionAsync();
+    onUpdateConfig({ callMode: mode });
+  };
+
+  const handleToggleLive = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    onUpdateConfig({ mockMode: !config.mockMode });
+  };
+
+  const getInitials = (name: string) =>
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((s) => s[0]?.toUpperCase() || "")
+      .join("") || "?";
+
   return (
     <ScrollView
       contentContainerStyle={styles.scroll}
       showsVerticalScrollIndicator={false}
     >
-      {/* Header */}
+      {/* Clean Minimal Top Bar */}
       <View style={styles.header}>
-        <View style={styles.brandRow}>
-          <View style={styles.logoBox}>
-            <Ionicons name="shield-checkmark" size={18} color="#34d399" />
-            {isCovertSosLive && <View style={styles.headerDot} />}
-          </View>
-          <View>
+        <View>
+          <View style={styles.brandRow}>
             <Text style={styles.brandTitle}>SaathCall</Text>
-            <Text style={styles.brandMeta}>
-              On-device vault • {config.contacts.length} family •{" "}
-              {config.catchphrases.length} phrases
-            </Text>
+            {isCovertSosLive && <View style={styles.liveDot} />}
           </View>
-        </View>
-      </View>
-
-      {/* Active Safety Tracking Banner */}
-      {isCovertSosLive && activeTripCode && (
-        <View style={styles.liveBanner}>
-          <View style={styles.liveTitleRow}>
-            <View style={styles.livePulseDot} />
-            <Text style={styles.liveTitle}>One-Time Live Trip Active</Text>
-          </View>
-          <Text style={styles.liveSub} numberOfLines={1}>
-            {gpsStatus || "Streaming live GPS every 4s"}
+          <Text style={styles.brandSub}>
+            {config.contacts.length} trusted •{" "}
+            {config.mockMode
+              ? "Demo voice (0 credits)"
+              : isExpoGo
+                ? "Live AI • Expo Go"
+                : "Live Sarvam Voice Agent"}
           </Text>
-          <Text style={styles.tripCode}>/family/{activeTripCode}</Text>
-          <View style={styles.liveActions}>
-            <TouchableOpacity
-              style={styles.safeBtn}
-              onPress={onOpenSafeEndPin}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.safeBtnText}>
-                I&apos;m Safe — Stop Tracking (PIN)
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.mapBtn} onPress={openMap}>
-              <Text style={styles.mapBtnText}>Map ↗</Text>
-            </TouchableOpacity>
-          </View>
         </View>
-      )}
 
-      {/* Post-Safe-End Voice Incident Offer */}
-      {postSafeOffer && !isCovertSosLive && (
-        <View style={styles.postSafeBanner}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.postSafeTitle}>
-              Glad you&apos;re safe. Log what happened?
-            </Text>
-            <Text style={styles.postSafeSub}>
-              Voice Incident Log (Sarvam Dictate) saves privately on this phone.
-            </Text>
-          </View>
-          <View style={styles.postSafeBtns}>
-            <TouchableOpacity
-              style={styles.postSafeLogBtn}
-              onPress={() => {
-                onDismissPostSafeOffer();
-                onOpenIncidentLog();
-              }}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="mic" size={13} color="#fff" />
-              <Text style={styles.postSafeLogText}>Log</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.postSafeDismissBtn}
-              onPress={onDismissPostSafeOffer}
-              hitSlop={8}
-            >
-              <Ionicons name="close" size={16} color="#a1a1aa" />
-            </TouchableOpacity>
-          </View>
-        </View>
-      )}
-
-      {/* Dual Call Mode Selector: Safety vs Introvert Bailout */}
-      <View style={styles.modeCard}>
-        {(
-          [
-            {
-              id: "safety" as CallSafetyMode,
-              label: "Safety Call",
-              desc: "GPS + One-Time Telegram",
-              icon: "shield-checkmark-outline" as const,
-            },
-            {
-              id: "bailout" as CallSafetyMode,
-              label: "Bailout Call",
-              desc: "AI Only • No GPS/Alert",
-              icon: "cafe-outline" as const,
-            },
-          ] as const
-        ).map((m) => {
-          const active = config.callMode === m.id;
-          return (
-            <TouchableOpacity
-              key={m.id}
-              onPress={() => onUpdateConfig({ callMode: m.id })}
-              style={[styles.modePill, active && styles.modePillActive]}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name={m.icon}
-                size={15}
-                color={active ? "#34d399" : "#71717a"}
-              />
-              <View>
-                <Text
-                  style={[
-                    styles.modePillTitle,
-                    active && styles.modePillTitleActive,
-                  ]}
-                >
-                  {m.label}
-                </Text>
-                <Text style={styles.modePillDesc}>{m.desc}</Text>
-              </View>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      {/* Mock (0 Credits) ↔ Live Sarvam AI Toggle */}
-      <View style={styles.engineCard}>
-        <View style={styles.engineLeft}>
-          <View
+        <View style={styles.headerActions}>
+          <TouchableOpacity
             style={[
-              styles.engineIcon,
-              {
-                backgroundColor: config.mockMode
-                  ? "rgba(16,185,129,0.16)"
-                  : "rgba(245,158,11,0.16)",
-              },
+              styles.enginePill,
+              config.mockMode ? styles.enginePillMock : styles.enginePillLive,
             ]}
+            onPress={handleToggleLive}
+            activeOpacity={0.75}
+          >
+            <View
+              style={[
+                styles.engineDot,
+                {
+                  backgroundColor: config.mockMode
+                    ? THEME.emeraldBright
+                    : THEME.amberBright,
+                },
+              ]}
+            />
+            <Text
+              style={[
+                styles.enginePillText,
+                {
+                  color: config.mockMode
+                    ? THEME.emeraldBright
+                    : THEME.amberBright,
+                },
+              ]}
+            >
+              {config.mockMode ? "Mock" : "Live AI"}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.iconCircle}
+            onPress={onOpenCalculator}
+            activeOpacity={0.75}
+            accessibilityLabel="Open Calculator Disguise"
           >
             <Ionicons
-              name="sparkles"
-              size={16}
-              color={config.mockMode ? "#34d399" : "#fbbf24"}
+              name="calculator-outline"
+              size={18}
+              color={THEME.textPrimary}
             />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.engineTitle}>
-              {config.mockMode
-                ? "Mock AI Mode (0 Credits)"
-                : isExpoGo
-                  ? "Live Sarvam AI (Expo Go)"
-                  : "Live Voice Agent (90s Cap)"}
-            </Text>
-            <Text style={styles.engineSub}>{liveSubtitle}</Text>
-          </View>
+          </TouchableOpacity>
         </View>
-        <Switch
-          value={!config.mockMode}
-          onValueChange={(live) => onUpdateConfig({ mockMode: !live })}
-          trackColor={{ false: "#059669", true: "#d97706" }}
-          thumbColor="#ffffff"
-        />
       </View>
 
-      {/* Sarvam Document AI + Dictate Quick Tools */}
+      {/* Live One-Time Safety Trip Banner */}
+      {isCovertSosLive && activeTripCode && (
+        <View style={styles.liveCard}>
+          <View style={styles.liveTop}>
+            <View style={styles.liveStatusRow}>
+              <View style={styles.livePulse} />
+              <Text style={styles.liveHeading}>Live Trip Sharing</Text>
+            </View>
+            <TouchableOpacity onPress={openMap} style={styles.mapPill}>
+              <Text style={styles.mapPillText}>Map ↗</Text>
+            </TouchableOpacity>
+          </View>
+          <Text style={styles.liveMeta} numberOfLines={1}>
+            {gpsStatus || "Streaming GPS privately every 4s"}
+          </Text>
+          <TouchableOpacity
+            style={styles.safeEndBtn}
+            onPress={onOpenSafeEndPin}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="shield-checkmark" size={16} color="#022c22" />
+            <Text style={styles.safeEndText}>I&apos;m Safe — Stop with PIN</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Post-Safe-End Voice Log Banner */}
+      {postSafeOffer && !isCovertSosLive && (
+        <View style={styles.postSafeCard}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.postSafeTitle}>Glad you&apos;re safe.</Text>
+            <Text style={styles.postSafeSub}>
+              Want to save a private voice note of what happened?
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.postSafeBtn}
+            onPress={() => {
+              onDismissPostSafeOffer();
+              onOpenIncidentLog();
+            }}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="mic" size={14} color="#fff" />
+            <Text style={styles.postSafeBtnText}>Log</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={onDismissPostSafeOffer}
+            hitSlop={10}
+            style={{ padding: 4 }}
+          >
+            <Ionicons name="close" size={17} color={THEME.textSecondary} />
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Smooth iOS Segmented Mode Capsule */}
+      <View style={styles.segmentWrap}>
+        <View style={styles.segmentTrack}>
+          {(
+            [
+              {
+                id: "safety" as CallSafetyMode,
+                label: "Safety Call",
+                icon: "shield-checkmark-outline" as const,
+              },
+              {
+                id: "bailout" as CallSafetyMode,
+                label: "Bailout Call",
+                icon: "cafe-outline" as const,
+              },
+            ] as const
+          ).map((item) => {
+            const active = config.callMode === item.id;
+            return (
+              <TouchableOpacity
+                key={item.id}
+                onPress={() => handleModeSwitch(item.id)}
+                activeOpacity={0.85}
+                style={[
+                  styles.segmentBtn,
+                  active && styles.segmentBtnActive,
+                ]}
+              >
+                <Ionicons
+                  name={item.icon}
+                  size={15}
+                  color={
+                    active
+                      ? isBailout
+                        ? THEME.sky
+                        : THEME.emeraldBright
+                      : THEME.textMuted
+                  }
+                />
+                <Text
+                  style={[
+                    styles.segmentLabel,
+                    active && styles.segmentLabelActive,
+                  ]}
+                >
+                  {item.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+        <Text style={styles.modeCaption}>
+          {isBailout
+            ? "Polite AI escape call • No GPS or Telegram alert sent"
+            : "Discreet decoy call • Live one-time GPS & Telegram alert"}
+        </Text>
+      </View>
+
+      {/* Hero Call Stage — Effortless 1-Tap Centerpiece */}
+      {selectedPersona && (
+        <View style={styles.heroStage}>
+          {/* Horizontal Avatar Carousel */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.avatarStrip}
+          >
+            {orderedPersonas.map((p) => {
+              const selected = p.id === selectedPersona.id;
+              return (
+                <TouchableOpacity
+                  key={p.id}
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    setSelectedId(p.id);
+                  }}
+                  activeOpacity={0.8}
+                  style={styles.avatarItem}
+                >
+                  <View
+                    style={[
+                      styles.avatarRing,
+                      selected && {
+                        borderColor: isBailout
+                          ? THEME.sky
+                          : THEME.emeraldBright,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.avatarCircle,
+                        { backgroundColor: p.avatarBg },
+                        !selected && { opacity: 0.58 },
+                      ]}
+                    >
+                      <Text style={styles.avatarInitials}>
+                        {getInitials(p.displayName)}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text
+                    style={[
+                      styles.avatarName,
+                      selected && styles.avatarNameActive,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {p.displayName}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          {/* Selected Caller Details */}
+          <View style={styles.selectedMeta}>
+            <Text style={styles.selectedTitle}>
+              {selectedPersona.displayName}
+            </Text>
+            <Text style={styles.selectedRole}>
+              {selectedPersona.relationLabel} •{" "}
+              {selectedPersona.language.split("-")[0].toUpperCase()}
+            </Text>
+          </View>
+
+          {/* Primary Hero Call Button */}
+          <TouchableOpacity
+            style={[
+              styles.heroCallBtn,
+              isBailout ? styles.heroCallBailout : styles.heroCallSafety,
+            ]}
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+              onCallNow(selectedPersona);
+            }}
+            activeOpacity={0.86}
+          >
+            <Ionicons name="call" size={18} color="#04150f" />
+            <Text style={styles.heroCallText}>
+              Call {selectedPersona.displayName} Now
+            </Text>
+          </TouchableOpacity>
+
+          {/* Secondary Discreet Ring Button / Armed Countdown */}
+          {armedHint ? (
+            <TouchableOpacity
+              style={styles.armedPill}
+              onPress={onCancelArm}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="timer-outline" size={15} color={THEME.emeraldBright} />
+              <Text style={styles.armedText}>{armedHint} • Tap to cancel</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={styles.ringPill}
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                onRingRandom(selectedPersona);
+              }}
+              activeOpacity={0.78}
+            >
+              <Ionicons
+                name="time-outline"
+                size={15}
+                color={THEME.textSecondary}
+              />
+              <Text style={styles.ringPillText}>
+                Ring discreetly in 1–10 sec
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+
+      {/* Sleek Quick Tools (Document AI & Dictate) */}
       <View style={styles.toolsRow}>
         <TouchableOpacity
           style={[
-            styles.toolCard,
-            scannedRide ? styles.toolCardAttached : null,
+            styles.toolPill,
+            scannedRide && styles.toolPillAttached,
           ]}
           onPress={onOpenRideScan}
           activeOpacity={0.8}
         >
-          <View style={styles.toolTop}>
-            <View style={[styles.toolIconBox, { backgroundColor: "rgba(56,189,248,0.14)" }]}>
-              <Ionicons name="camera-outline" size={16} color="#38bdf8" />
-            </View>
-            {scannedRide ? (
-              <View style={styles.attachedBadge}>
-                <Text style={styles.attachedBadgeText}>Attached</Text>
-              </View>
-            ) : null}
+          <View
+            style={[
+              styles.toolIconCircle,
+              {
+                backgroundColor: scannedRide
+                  ? THEME.emeraldSoft
+                  : THEME.skySoft,
+              },
+            ]}
+          >
+            <Ionicons
+              name={scannedRide ? "checkmark-circle" : "camera-outline"}
+              size={18}
+              color={scannedRide ? THEME.emeraldBright : THEME.sky}
+            />
           </View>
-          <Text style={styles.toolTitle} numberOfLines={1}>
-            {scannedRide ? scannedRide.vehicleNumber : "Scan Ride / Plate"}
-          </Text>
-          <Text style={styles.toolSub} numberOfLines={1}>
-            {scannedRide
-              ? scannedRide.driverName || scannedRide.vehicleType || "Ready for trip"
-              : "Document AI • 0 typing"}
-          </Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.toolTitle} numberOfLines={1}>
+              {scannedRide ? scannedRide.vehicleNumber : "Scan Ride"}
+            </Text>
+            <Text style={styles.toolSub} numberOfLines={1}>
+              {scannedRide
+                ? scannedRide.driverName || "Attached to trip"
+                : "Plate or Uber"}
+            </Text>
+          </View>
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.toolCard}
+          style={styles.toolPill}
           onPress={onOpenIncidentLog}
           activeOpacity={0.8}
         >
-          <View style={styles.toolTop}>
-            <View style={[styles.toolIconBox, { backgroundColor: "rgba(167,139,250,0.14)" }]}>
-              <Ionicons name="document-text-outline" size={16} color="#a78bfa" />
-            </View>
+          <View
+            style={[
+              styles.toolIconCircle,
+              { backgroundColor: THEME.violetSoft },
+            ]}
+          >
+            <Ionicons name="mic-outline" size={18} color={THEME.violet} />
           </View>
-          <Text style={styles.toolTitle} numberOfLines={1}>
-            Voice Incident Log
-          </Text>
-          <Text style={styles.toolSub} numberOfLines={1}>
-            Sarvam Dictate • On-device
-          </Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.toolTitle} numberOfLines={1}>
+              Voice Log
+            </Text>
+            <Text style={styles.toolSub} numberOfLines={1}>
+              Private report
+            </Text>
+          </View>
         </TouchableOpacity>
       </View>
 
-      {/* Disguise Stealth Launcher */}
-      <View style={styles.card}>
-        <View style={styles.cardHeadRow}>
-          <View style={styles.cardTitleGroup}>
-            <Ionicons name="calculator-outline" size={16} color="#fb923c" />
-            <Text style={styles.cardTitle}>Calculator Disguise Mode</Text>
-          </View>
-          <TouchableOpacity
-            onPress={onOpenCalculator}
-            style={styles.openCalcPill}
-          >
-            <Text style={styles.openCalcText}>Open Now →</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.switchRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.switchLabel}>Launch app as Calculator</Text>
-            <Text style={styles.switchHint}>
-              Long-press &quot;Calculator&quot; title or AC to return to Setup
-            </Text>
-          </View>
-          <Switch
-            value={config.launchAsCalculator}
-            onValueChange={(v) => onUpdateConfig({ launchAsCalculator: v })}
-            trackColor={{ false: "#27272a", true: "#ea580c" }}
-            thumbColor="#fff"
-          />
-        </View>
-
-        <View style={[styles.switchRow, { borderTopWidth: 1, borderTopColor: "#1f1f24", paddingTop: 10, marginTop: 10 }]}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.switchLabel}>Fail-to-Open Retry cover</Text>
-            <Text style={styles.switchHint}>
-              Tap Retry twice to trigger call discreetly
-            </Text>
-          </View>
-          <Switch
-            value={config.failToOpenEnabled}
-            onValueChange={(v) => onUpdateConfig({ failToOpenEnabled: v })}
-            trackColor={{ false: "#27272a", true: "#0284c7" }}
-            thumbColor="#fff"
-          />
-        </View>
-      </View>
-
-      {/* Quick Decoy Call Grid */}
-      <View style={styles.sectionHead}>
-        <Text style={styles.sectionLabel}>
-          {isBailout ? "SOCIAL BAILOUT CALLS" : "QUICK SAFETY CALLS"}
-        </Text>
-        {armedHint ? (
-          <TouchableOpacity onPress={onCancelArm}>
-            <Text style={styles.cancelArmed}>{armedHint} • Cancel</Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
-
-      <View style={styles.personaGrid}>
-        {orderedPersonas.map((p) => (
-          <View key={p.id} style={styles.personaCard}>
-            <View style={styles.personaTop}>
-              <View style={[styles.pAvatar, { backgroundColor: p.avatarBg }]}>
-                <Ionicons name="person" size={16} color="#fff" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.pName} numberOfLines={1}>
-                  {p.displayName}
-                </Text>
-                <Text style={styles.pRel} numberOfLines={1}>
-                  {p.relationLabel}
-                </Text>
-              </View>
+      {/* Apple-Settings Inset Group for Disguise */}
+      <View style={styles.sectionBlock}>
+        <Text style={styles.sectionEyebrow}>STEALTH &amp; DISGUISE</Text>
+        <View style={styles.insetGroup}>
+          <View style={styles.insetRow}>
+            <View style={styles.insetLeft}>
+              <Text style={styles.insetTitle}>Launch as Calculator</Text>
+              <Text style={styles.insetSub}>
+                Long-press title or AC to return here
+              </Text>
             </View>
-
-            <TouchableOpacity
-              style={styles.callNowBtn}
-              onPress={() => onCallNow(p)}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="call" size={13} color="#fff" />
-              <Text style={styles.callNowText}>Call Now</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.ringBtn}
-              onPress={() => onRingRandom(p)}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="time-outline" size={12} color="#d4d4d8" />
-              <Text style={styles.ringText}>Ring 1–10s</Text>
-            </TouchableOpacity>
+            <Switch
+              value={config.launchAsCalculator}
+              onValueChange={(v) => onUpdateConfig({ launchAsCalculator: v })}
+              trackColor={{ false: "#262a36", true: THEME.emerald }}
+              thumbColor="#ffffff"
+            />
           </View>
-        ))}
+
+          <View style={styles.hairline} />
+
+          <View style={styles.insetRow}>
+            <View style={styles.insetLeft}>
+              <Text style={styles.insetTitle}>Fail-to-Open Retry Cover</Text>
+              <Text style={styles.insetSub}>
+                Double-tap Retry to trigger decoy call
+              </Text>
+            </View>
+            <Switch
+              value={config.failToOpenEnabled}
+              onValueChange={(v) => onUpdateConfig({ failToOpenEnabled: v })}
+              trackColor={{ false: "#262a36", true: THEME.sky }}
+              thumbColor="#ffffff"
+            />
+          </View>
+
+          <View style={styles.hairline} />
+
+          <TouchableOpacity
+            style={styles.insetRow}
+            onPress={onOpenCalculator}
+            activeOpacity={0.7}
+          >
+            <View style={styles.insetLeft}>
+              <Text style={[styles.insetTitle, { color: THEME.emeraldBright }]}>
+                Open Calculator Disguise
+              </Text>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={17}
+              color={THEME.textMuted}
+            />
+          </TouchableOpacity>
+        </View>
       </View>
     </ScrollView>
   );
@@ -395,10 +534,10 @@ export default function HomeTab({
 
 const styles = StyleSheet.create({
   scroll: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 32,
-    gap: 14,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 108,
+    gap: 20,
   },
   header: {
     flexDirection: "row",
@@ -408,384 +547,399 @@ const styles = StyleSheet.create({
   brandRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-  },
-  logoBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: "#18181b",
-    borderWidth: 1,
-    borderColor: "#27272a",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  headerDot: {
-    position: "absolute",
-    top: -2,
-    right: -2,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: "#10b981",
+    gap: 8,
   },
   brandTitle: {
-    color: "#ffffff",
-    fontSize: 17,
+    color: THEME.textPrimary,
+    fontSize: 26,
     fontWeight: "700",
+    letterSpacing: -0.6,
   },
-  brandMeta: {
-    color: "#71717a",
-    fontSize: 11,
-  },
-  liveBanner: {
-    backgroundColor: "rgba(6,78,59,0.28)",
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.4)",
-    padding: 14,
-    gap: 4,
-  },
-  liveTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  livePulseDot: {
+  liveDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: "#34d399",
+    backgroundColor: THEME.emeraldBright,
   },
-  liveTitle: {
-    color: "#6ee7b7",
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  liveSub: {
-    color: "#a1a1aa",
-    fontSize: 11,
-  },
-  tripCode: {
-    color: "#34d399",
-    fontSize: 10,
-    fontFamily: "Courier",
-  },
-  liveActions: {
-    flexDirection: "row",
-    gap: 8,
-    marginTop: 8,
-  },
-  safeBtn: {
-    flex: 1,
-    backgroundColor: "#059669",
-    borderRadius: 12,
-    paddingVertical: 10,
-    alignItems: "center",
-  },
-  safeBtnText: {
-    color: "#fff",
+  brandSub: {
+    color: THEME.textMuted,
     fontSize: 12,
-    fontWeight: "700",
+    marginTop: 2,
   },
-  mapBtn: {
-    backgroundColor: "#18181b",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.35)",
-    paddingHorizontal: 14,
-    justifyContent: "center",
-  },
-  mapBtnText: {
-    color: "#6ee7b7",
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  modeCard: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  modePill: {
-    flex: 1,
+  headerActions: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "#11131a",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#27272a",
-    padding: 11,
   },
-  modePillActive: {
-    borderColor: "rgba(16,185,129,0.5)",
-    backgroundColor: "rgba(16,185,129,0.08)",
-  },
-  modePillTitle: {
-    color: "#a1a1aa",
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  modePillTitleActive: {
-    color: "#f4f4f5",
-  },
-  modePillDesc: {
-    color: "#71717a",
-    fontSize: 9.5,
-  },
-  engineCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: "#11131a",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#27272a",
-    paddingHorizontal: 13,
-    paddingVertical: 11,
-    gap: 10,
-  },
-  engineLeft: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  engineIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  engineTitle: {
-    color: "#f4f4f5",
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  engineSub: {
-    color: "#71717a",
-    fontSize: 10,
-  },
-  card: {
-    backgroundColor: "#11131a",
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: "#27272a",
-    padding: 14,
-  },
-  cardHeadRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
-  },
-  cardTitleGroup: {
+  enginePill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: THEME.radiusPill,
+    borderWidth: 1,
   },
-  cardTitle: {
-    color: "#f4f4f5",
-    fontSize: 13,
+  enginePillMock: {
+    backgroundColor: THEME.emeraldSoft,
+    borderColor: THEME.emeraldBorder,
+  },
+  enginePillLive: {
+    backgroundColor: THEME.amberSoft,
+    borderColor: THEME.amberBorder,
+  },
+  engineDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  enginePillText: {
+    fontSize: 12,
     fontWeight: "600",
   },
-  openCalcPill: {
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-  },
-  openCalcText: {
-    color: "#fb923c",
-    fontSize: 11,
-    fontWeight: "600",
-  },
-  switchRow: {
-    flexDirection: "row",
+  iconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: THEME.surfaceGlassStrong,
+    borderWidth: 1,
+    borderColor: THEME.hairline,
+    justifyContent: "center",
     alignItems: "center",
+  },
+  liveCard: {
+    backgroundColor: "rgba(6,78,59,0.28)",
+    borderRadius: THEME.radiusLg,
+    borderWidth: 1,
+    borderColor: THEME.emeraldBorder,
+    padding: 16,
     gap: 10,
   },
-  switchLabel: {
-    color: "#e4e4e7",
-    fontSize: 12,
-    fontWeight: "500",
-  },
-  switchHint: {
-    color: "#71717a",
-    fontSize: 10,
-    marginTop: 1,
-  },
-  sectionHead: {
+  liveTop: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginTop: 2,
   },
-  sectionLabel: {
-    color: "#a1a1aa",
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 1,
-  },
-  cancelArmed: {
-    color: "#34d399",
-    fontSize: 11,
-    fontWeight: "600",
-  },
-  personaGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
-  },
-  personaCard: {
-    width: "48%",
-    backgroundColor: "#11131a",
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: "#27272a",
-    padding: 12,
-    gap: 8,
-  },
-  personaTop: {
+  liveStatusRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
   },
-  pAvatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    justifyContent: "center",
-    alignItems: "center",
+  livePulse: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: THEME.emeraldBright,
   },
-  pName: {
-    color: "#f4f4f5",
+  liveHeading: {
+    color: "#d1fae5",
     fontSize: 14,
-    fontWeight: "600",
+    fontWeight: "700",
   },
-  pRel: {
-    color: "#71717a",
-    fontSize: 10,
+  mapPill: {
+    backgroundColor: "rgba(255,255,255,0.08)",
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: THEME.radiusPill,
   },
-  callNowBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    backgroundColor: "#059669",
-    borderRadius: 11,
-    paddingVertical: 9,
-  },
-  callNowText: {
-    color: "#fff",
+  mapPillText: {
+    color: THEME.emeraldBright,
     fontSize: 12,
     fontWeight: "600",
   },
-  ringBtn: {
+  liveMeta: {
+    color: "#a7f3d0",
+    fontSize: 12,
+  },
+  safeEndBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
-    backgroundColor: "#18181b",
-    borderRadius: 11,
-    borderWidth: 1,
-    borderColor: "#27272a",
-    paddingVertical: 7,
+    gap: 7,
+    backgroundColor: THEME.emeraldBright,
+    borderRadius: THEME.radiusPill,
+    paddingVertical: 12,
+    marginTop: 2,
   },
-  ringText: {
-    color: "#d4d4d8",
-    fontSize: 11,
-    fontWeight: "500",
+  safeEndText: {
+    color: "#022c22",
+    fontSize: 13,
+    fontWeight: "700",
   },
-  postSafeBanner: {
+  postSafeCard: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: "rgba(109,40,217,0.16)",
-    borderRadius: 16,
+    backgroundColor: THEME.violetSoft,
+    borderRadius: THEME.radiusMd,
     borderWidth: 1,
-    borderColor: "rgba(167,139,250,0.35)",
-    paddingHorizontal: 13,
-    paddingVertical: 11,
+    borderColor: THEME.violetBorder,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
   postSafeTitle: {
-    color: "#ede9fe",
-    fontSize: 12.5,
+    color: "#f5f3ff",
+    fontSize: 13,
     fontWeight: "700",
   },
   postSafeSub: {
     color: "#c4b5fd",
-    fontSize: 10.5,
-    marginTop: 2,
-  },
-  postSafeBtns: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  postSafeLogBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "#7c3aed",
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  postSafeLogText: {
-    color: "#fff",
     fontSize: 11.5,
+    marginTop: 1,
+  },
+  postSafeBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: THEME.violetSolid,
+    borderRadius: THEME.radiusPill,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  postSafeBtnText: {
+    color: "#fff",
+    fontSize: 12,
     fontWeight: "700",
   },
-  postSafeDismissBtn: {
-    padding: 4,
+  segmentWrap: {
+    gap: 8,
   },
-  toolsRow: {
+  segmentTrack: {
     flexDirection: "row",
-    gap: 10,
-  },
-  toolCard: {
-    flex: 1,
-    backgroundColor: "#11131a",
-    borderRadius: 16,
+    backgroundColor: THEME.surfaceGlass,
+    borderRadius: THEME.radiusPill,
+    padding: 4,
     borderWidth: 1,
-    borderColor: "#27272a",
-    padding: 12,
-    gap: 4,
+    borderColor: THEME.hairline,
   },
-  toolCardAttached: {
-    borderColor: "rgba(16,185,129,0.55)",
-    backgroundColor: "rgba(6,78,59,0.18)",
-  },
-  toolTop: {
+  segmentBtn: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 4,
+    justifyContent: "center",
+    gap: 7,
+    paddingVertical: 10,
+    borderRadius: THEME.radiusPill,
   },
-  toolIconBox: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
+  segmentBtnActive: {
+    backgroundColor: THEME.surfaceElevated,
+    shadowColor: "#000",
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  segmentLabel: {
+    color: THEME.textMuted,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  segmentLabelActive: {
+    color: THEME.textPrimary,
+  },
+  modeCaption: {
+    color: THEME.textMuted,
+    fontSize: 11.5,
+    textAlign: "center",
+  },
+  heroStage: {
+    backgroundColor: THEME.surface,
+    borderRadius: THEME.radiusXl,
+    borderWidth: 1,
+    borderColor: THEME.hairline,
+    paddingVertical: 20,
+    paddingHorizontal: 18,
+    gap: 16,
+  },
+  avatarStrip: {
+    paddingHorizontal: 4,
+    gap: 14,
+  },
+  avatarItem: {
+    alignItems: "center",
+    width: 62,
+    gap: 6,
+  },
+  avatarRing: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    borderWidth: 2,
+    borderColor: "transparent",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 3,
+  },
+  avatarCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     justifyContent: "center",
     alignItems: "center",
   },
-  attachedBadge: {
-    backgroundColor: "rgba(16,185,129,0.2)",
-    borderRadius: 8,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  attachedBadgeText: {
-    color: "#6ee7b7",
-    fontSize: 9.5,
+  avatarInitials: {
+    color: "#ffffff",
+    fontSize: 16,
     fontWeight: "700",
+  },
+  avatarName: {
+    color: THEME.textMuted,
+    fontSize: 11.5,
+    fontWeight: "500",
+  },
+  avatarNameActive: {
+    color: THEME.textPrimary,
+    fontWeight: "700",
+  },
+  selectedMeta: {
+    alignItems: "center",
+    gap: 2,
+    marginTop: 2,
+  },
+  selectedTitle: {
+    color: THEME.textPrimary,
+    fontSize: 20,
+    fontWeight: "700",
+    letterSpacing: -0.3,
+  },
+  selectedRole: {
+    color: THEME.textSecondary,
+    fontSize: 12.5,
+  },
+  heroCallBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 9,
+    height: 54,
+    borderRadius: THEME.radiusPill,
+    shadowColor: "#10b981",
+    shadowOpacity: 0.28,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+  },
+  heroCallSafety: {
+    backgroundColor: THEME.emeraldBright,
+  },
+  heroCallBailout: {
+    backgroundColor: THEME.sky,
+    shadowColor: "#38bdf8",
+  },
+  heroCallText: {
+    color: "#04150f",
+    fontSize: 16,
+    fontWeight: "700",
+    letterSpacing: -0.2,
+  },
+  ringPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    height: 44,
+    borderRadius: THEME.radiusPill,
+    backgroundColor: THEME.surfaceGlass,
+    borderWidth: 1,
+    borderColor: THEME.hairline,
+  },
+  ringPillText: {
+    color: THEME.textSecondary,
+    fontSize: 13.5,
+    fontWeight: "500",
+  },
+  armedPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    height: 44,
+    borderRadius: THEME.radiusPill,
+    backgroundColor: THEME.emeraldSoft,
+    borderWidth: 1,
+    borderColor: THEME.emeraldBorder,
+  },
+  armedText: {
+    color: THEME.emeraldBright,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  toolsRow: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  toolPill: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+    backgroundColor: THEME.surface,
+    borderRadius: THEME.radiusLg,
+    borderWidth: 1,
+    borderColor: THEME.hairline,
+    paddingVertical: 13,
+    paddingHorizontal: 13,
+  },
+  toolPillAttached: {
+    borderColor: THEME.emeraldBorder,
+    backgroundColor: "rgba(6,78,59,0.22)",
+  },
+  toolIconCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    justifyContent: "center",
+    alignItems: "center",
   },
   toolTitle: {
-    color: "#f4f4f5",
-    fontSize: 12.5,
-    fontWeight: "700",
+    color: THEME.textPrimary,
+    fontSize: 13.5,
+    fontWeight: "600",
   },
   toolSub: {
-    color: "#71717a",
-    fontSize: 10,
+    color: THEME.textMuted,
+    fontSize: 11,
+    marginTop: 1,
+  },
+  sectionBlock: {
+    gap: 8,
+  },
+  sectionEyebrow: {
+    color: THEME.textMuted,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 1.1,
+    paddingLeft: 6,
+  },
+  insetGroup: {
+    backgroundColor: THEME.surface,
+    borderRadius: THEME.radiusLg,
+    borderWidth: 1,
+    borderColor: THEME.hairline,
+    overflow: "hidden",
+  },
+  insetRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 12,
+  },
+  insetLeft: {
+    flex: 1,
+    gap: 2,
+  },
+  insetTitle: {
+    color: THEME.textPrimary,
+    fontSize: 14.5,
+    fontWeight: "500",
+  },
+  insetSub: {
+    color: THEME.textMuted,
+    fontSize: 12,
+  },
+  hairline: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: THEME.hairline,
+    marginLeft: 16,
   },
 });

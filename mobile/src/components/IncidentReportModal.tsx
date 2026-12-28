@@ -24,6 +24,7 @@ import {
   loadIncidentReports,
   saveIncidentReport,
 } from "../storage/deviceVault";
+import { THEME } from "../theme";
 import type { SupportedLanguage, VoiceIncidentReport } from "../types";
 
 interface IncidentReportModalProps {
@@ -175,6 +176,7 @@ export default function IncidentReportModal({
     >
       <Pressable style={styles.backdrop} onPress={handleClose}>
         <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
+          <View style={styles.handle} />
           <View style={styles.head}>
             <View style={{ flex: 1 }}>
               <View style={styles.titleRow}>
@@ -299,7 +301,7 @@ export default function IncidentReportModal({
                       style={styles.shareBtn}
                       onPress={() => void handleShare(r)}
                     >
-                      <Ionicons name="share-outline" size={14} color="#fff" />
+                      <Ionicons name="share-outline" size={14} color="#022c22" />
                       <Text style={styles.shareBtnText}>
                         Share 112 / Family Report
                       </Text>
@@ -324,19 +326,28 @@ export default function IncidentReportModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.78)",
+    backgroundColor: "rgba(3,4,7,0.82)",
     justifyContent: "flex-end",
   },
   sheet: {
     maxHeight: "86%",
-    backgroundColor: "#0d1017",
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    backgroundColor: THEME.surface,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
     borderWidth: 1,
-    borderColor: "#27272a",
-    padding: 20,
-    paddingBottom: 32,
-    gap: 10,
+    borderColor: THEME.hairlineStrong,
+    paddingHorizontal: 22,
+    paddingTop: 12,
+    paddingBottom: 34,
+    gap: 12,
+  },
+  handle: {
+    alignSelf: "center",
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    marginBottom: 4,
   },
   head: {
     flexDirection: "row",
@@ -346,32 +357,33 @@ const styles = StyleSheet.create({
   titleRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 7,
   },
   title: {
-    color: "#fff",
-    fontSize: 16,
+    color: THEME.textPrimary,
+    fontSize: 18,
     fontWeight: "700",
+    letterSpacing: -0.3,
   },
   sub: {
-    color: "#a1a1aa",
-    fontSize: 11,
+    color: THEME.textSecondary,
+    fontSize: 12,
     marginTop: 4,
-    lineHeight: 16,
+    lineHeight: 17,
   },
   recBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: "#d97706",
-    borderRadius: 16,
-    paddingVertical: 13,
+    backgroundColor: THEME.violetSolid,
+    borderRadius: THEME.radiusPill,
+    height: 50,
     marginTop: 4,
   },
   recBtnText: {
     color: "#fff",
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "700",
   },
   sampleBtn: {
@@ -379,15 +391,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    backgroundColor: "#18181b",
-    borderRadius: 12,
+    backgroundColor: THEME.surfaceGlass,
+    borderRadius: THEME.radiusPill,
     borderWidth: 1,
-    borderColor: "#27272a",
-    paddingVertical: 9,
+    borderColor: THEME.hairline,
+    paddingVertical: 10,
   },
   sampleText: {
-    color: "#d4d4d8",
-    fontSize: 11,
+    color: THEME.textSecondary,
+    fontSize: 12,
     fontWeight: "500",
   },
   busyBox: {
@@ -395,20 +407,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: "rgba(245,158,11,0.14)",
-    borderRadius: 12,
-    paddingVertical: 10,
+    backgroundColor: THEME.amberSoft,
+    borderRadius: THEME.radiusPill,
+    paddingVertical: 11,
   },
   busyText: {
     color: "#fde68a",
-    fontSize: 12,
+    fontSize: 12.5,
   },
   errorText: {
     color: "#fda4af",
     fontSize: 12,
-    backgroundColor: "rgba(225,29,72,0.14)",
-    borderRadius: 12,
-    padding: 10,
+    backgroundColor: THEME.roseSoft,
+    borderRadius: THEME.radiusMd,
+    padding: 12,
   },
   listHead: {
     flexDirection: "row",
@@ -417,35 +429,36 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   listTitle: {
-    color: "#71717a",
-    fontSize: 10,
+    color: THEME.textMuted,
+    fontSize: 11,
     fontWeight: "700",
-    letterSpacing: 1,
+    letterSpacing: 1.1,
   },
   vaultTag: {
-    color: "#34d399",
-    fontSize: 10,
+    color: THEME.emeraldBright,
+    fontSize: 11,
     fontWeight: "600",
   },
   list: {
     maxHeight: 280,
   },
   emptyText: {
-    color: "#71717a",
-    fontSize: 12,
+    color: THEME.textMuted,
+    fontSize: 12.5,
     textAlign: "center",
-    padding: 18,
-    backgroundColor: "#12151f",
-    borderRadius: 14,
+    padding: 20,
+    backgroundColor: THEME.surfaceGlass,
+    borderRadius: THEME.radiusLg,
+    lineHeight: 18,
   },
   reportCard: {
-    backgroundColor: "#12151f",
-    borderRadius: 16,
+    backgroundColor: THEME.surfaceGlass,
+    borderRadius: THEME.radiusLg,
     borderWidth: 1,
-    borderColor: "#27272a",
-    padding: 13,
+    borderColor: THEME.hairline,
+    padding: 15,
     marginBottom: 10,
-    gap: 8,
+    gap: 9,
   },
   reportHead: {
     flexDirection: "row",
@@ -455,32 +468,32 @@ const styles = StyleSheet.create({
   sevBadge: {
     fontSize: 10,
     fontWeight: "700",
-    paddingHorizontal: 8,
+    paddingHorizontal: 9,
     paddingVertical: 3,
-    borderRadius: 10,
+    borderRadius: THEME.radiusPill,
     overflow: "hidden",
   },
   sevHigh: {
-    backgroundColor: "rgba(225,29,72,0.2)",
+    backgroundColor: THEME.roseSoft,
     color: "#fda4af",
   },
   sevMed: {
-    backgroundColor: "rgba(245,158,11,0.2)",
+    backgroundColor: THEME.amberSoft,
     color: "#fcd34d",
   },
   sevLow: {
-    backgroundColor: "rgba(16,185,129,0.2)",
-    color: "#6ee7b7",
+    backgroundColor: THEME.emeraldSoft,
+    color: THEME.emeraldBright,
   },
   timeTag: {
-    color: "#71717a",
-    fontSize: 10,
+    color: THEME.textMuted,
+    fontSize: 10.5,
     fontFamily: "Courier",
   },
   summaryText: {
-    color: "#e4e4e7",
-    fontSize: 12,
-    lineHeight: 17,
+    color: THEME.textPrimary,
+    fontSize: 13,
+    lineHeight: 18,
   },
   metaRow: {
     flexDirection: "row",
@@ -488,18 +501,18 @@ const styles = StyleSheet.create({
   },
   metaBox: {
     flex: 1,
-    backgroundColor: "#18181b",
-    borderRadius: 10,
-    padding: 8,
+    backgroundColor: THEME.surfaceGlass,
+    borderRadius: THEME.radiusSm,
+    padding: 9,
   },
   metaLabel: {
-    color: "#71717a",
-    fontSize: 9,
+    color: THEME.textMuted,
+    fontSize: 9.5,
     fontWeight: "700",
   },
   metaVal: {
-    color: "#f4f4f5",
-    fontSize: 11,
+    color: THEME.textPrimary,
+    fontSize: 12,
     marginTop: 2,
   },
   actionsRow: {
@@ -513,21 +526,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    backgroundColor: "#059669",
-    borderRadius: 11,
-    paddingVertical: 9,
+    backgroundColor: THEME.emeraldBright,
+    borderRadius: THEME.radiusPill,
+    paddingVertical: 10,
   },
   shareBtnText: {
-    color: "#fff",
-    fontSize: 12,
-    fontWeight: "600",
+    color: "#022c22",
+    fontSize: 12.5,
+    fontWeight: "700",
   },
   delBtn: {
-    width: 38,
-    borderRadius: 11,
-    backgroundColor: "#18181b",
+    width: 40,
+    borderRadius: 20,
+    backgroundColor: THEME.surfaceGlass,
     borderWidth: 1,
-    borderColor: "#27272a",
+    borderColor: THEME.hairline,
     justifyContent: "center",
     alignItems: "center",
   },
