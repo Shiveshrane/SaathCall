@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -12,6 +11,18 @@ import {
 } from "react-native";
 import { API_BASE_URL } from "../constants/defaults";
 import type { ScannedRideInfo, SupportedLanguage } from "../types";
+
+type ImagePickerModule = typeof import("expo-image-picker");
+
+function loadImagePicker(): ImagePickerModule | null {
+  try {
+    // Lazy-require so an older dev binary without ExpoImagePicker still boots cleanly
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require("expo-image-picker") as ImagePickerModule;
+  } catch {
+    return null;
+  }
+}
 
 interface RideScanModalProps {
   visible: boolean;
@@ -89,6 +100,13 @@ export default function RideScanModal({
 
   const handleCamera = async () => {
     setError(null);
+    const ImagePicker = loadImagePicker();
+    if (!ImagePicker) {
+      setError(
+        "Camera module isn't compiled into this iPhone build yet. Press ⌘R in Xcode once to update the app.",
+      );
+      return;
+    }
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
       setError("Camera permission denied. Enable Camera in iPhone Settings.");
@@ -104,6 +122,13 @@ export default function RideScanModal({
 
   const handleGallery = async () => {
     setError(null);
+    const ImagePicker = loadImagePicker();
+    if (!ImagePicker) {
+      setError(
+        "Photo library module isn't compiled into this iPhone build yet. Press ⌘R in Xcode once to update the app.",
+      );
+      return;
+    }
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
       setError("Photo library permission denied.");
