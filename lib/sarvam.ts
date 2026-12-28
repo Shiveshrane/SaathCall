@@ -929,42 +929,67 @@ async function structureIncidentWithSarvam105B(
   apiKey: string,
 ): Promise<Record<string, unknown> | null> {
   if (!rawTranscript.trim()) return null;
-  try {
-    const res = await fetchWithTimeout(
-      `${SARVAM_BASE_URL}/v1/chat/completions`,
-      {
-        method: "POST",
-        headers: {
-          "api-subscription-key": apiKey,
-          "Content-Type": "application/json",
+
+  const systemPrompt = [
+    "You are a safety incident log extractor for Indian commuters.",
+    "The user recorded a spoken voice note in English, Hinglish, Hindi, Marathi, or another Indian language (sometimes transcribed in Devanagari or regional script).",
+    "Convert it into clean English and extract every concrete detail accurately.",
+    "STRICT EXTRACTION RULES:",
+    "- summary: Clear 1-2 sentence factual incident summary in clean English (never Devanagari).",
+    "- vehicle_or_plate: Extract ANY license plate (convert spoken letters/numbers or Devanagari like 'एम एच 01' or 'M H zero one D R 4829' into uppercase alphanumeric format like 'MH 01 DR 4829') AND/OR vehicle color/type (e.g. 'MH 01 DR 4829 • White Auto/Cab'). Use empty string ONLY if truly no vehicle/plate was mentioned.",
+    "- location_mentioned: Extract EVERY route, road, highway, junction, area, pickup, drop, or landmark mentioned (in clean English spelling). Use empty string ONLY if none was mentioned.",
+    "- time_mentioned: Extract any time mentioned (e.g. '11:30 PM', '10 minutes ago'), or empty string.",
+    "- severity: 'HIGH' (threat, detour, unsafe driver, harassment, refusal to stop), 'MEDIUM' (uncomfortable/suspicious), or 'LOW' (minor note).",
+    "- police_112_message: Concise structured 112/family message in English including severity, vehicle/plate, route/area, and summary.",
+    'Return STRICT JSON ONLY with keys: {"summary":"","vehicle_or_plate":"","location_mentioned":"","time_mentioned":"","severity":"MEDIUM","police_112_message":""}. No markdown fences.',
+  ].join("\n");
+
+  const attempts = [
+    {
+      url: `${SARVAM_BASE_URL}/v2/chat/completions`,
+      model: "sarvam-105b-conversations",
+    },
+    {
+      url: `${SARVAM_BASE_URL}/v1/chat/completions`,
+      model: "sarvam-m",
+    },
+  ];
+
+  for (const attempt of attempts) {
+    try {
+      const res = await fetchWithTimeout(
+        attempt.url,
+        {
+          method: "POST",
+          headers: {
+            "api-subscription-key": apiKey,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: attempt.model,
+            temperature: 0.1,
+            max_tokens: 340,
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: rawTranscript },
+            ],
+          }),
         },
-        body: JSON.stringify({
-          model: "sarvam-105b",
-          temperature: 0.1,
-          max_tokens: 280,
-          messages: [
-            {
-              role: "system",
-              content:
-                'Convert the rider safety voice note into strict JSON ONLY with keys: {"summary":"clear 2-sentence English summary","vehicle_or_plate":"plate or cab/auto description or empty","location_mentioned":"area/road/landmark or empty","time_mentioned":"time mentioned or empty","severity":"LOW|MEDIUM|HIGH","police_112_message":"concise report ready to share with family or 112"}. No markdown.',
-            },
-            { role: "user", content: rawTranscript },
-          ],
-        }),
-      },
-      12_000,
-    );
-    if (!res.ok) return null;
-    const data = (await res.json().catch(() => ({}))) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const content = data.choices?.[0]?.message?.content?.trim() || "";
-    const jsonMatch = content.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) return null;
-    return JSON.parse(jsonMatch[0]) as Record<string, unknown>;
-  } catch {
-    return null;
+        14_000,
+      );
+      if (!res.ok) continue;
+      const data = (await res.json().catch(() => ({}))) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const content = data.choices?.[0]?.message?.content?.trim() || "";
+      const jsonMatch = content.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) continue;
+      return JSON.parse(jsonMatch[0]) as Record<string, unknown>;
+    } catch {
+      // try next attempt
+    }
   }
+  return null;
 }
 
 export async function sarvamDictateIncident(params: {
@@ -984,19 +1009,21 @@ export async function sarvamDictateIncident(params: {
   const callDictate = (withFormatting: boolean) => {
     const form = new FormData();
     form.append("file", cleanBlob, params.filename || "incident.m4a");
-    form.append("language_code", lang);
+    // Use "auto" so speaking English stays in Latin script instead of being
+    // forced into Devanagari when the user's app default language is hi-IN!
+    form.append("language_code", "auto");
     if (withFormatting) {
       form.append(
         "style",
         JSON.stringify({
           preset: "clean",
-          rules: "Keep proper nouns, vehicle numbers, and road names accurate and clear.",
+          rules:
+            "Write in clean English/Roman script. Format Indian vehicle registration numbers in uppercase Latin alphanumeric form (e.g. MH 01 DR 4829, GA 08 S 1234). Keep road, route, area, and landmark names accurate.",
         }),
       );
-      // Per Sarvam /v2/dictate spec, output_rules is a plain text instruction string
       form.append(
         "output_rules",
-        'Return a JSON object with keys: summary (clear 2-sentence English incident summary), vehicle_or_plate, location_mentioned, time_mentioned, severity (LOW, MEDIUM, or HIGH), and police_112_message (concise 112/family safety report).',
+        "Write a clean English transcript preserving exact vehicle registration numbers (uppercase letters and digits), vehicle color/type, and exact road/route/area/landmark names.",
       );
     }
     return fetchWithTimeout(
@@ -1026,12 +1053,12 @@ export async function sarvamDictateIncident(params: {
       data.transcript ?? data.text ?? data.dictated_text ?? data.output ?? "",
     ).trim();
   } else {
-    // Attempt 3: Fall back cleanly to Saaras STT so recording NEVER fails
+    // Attempt 3: Fall back cleanly to Saaras STT with auto-detect ("unknown")
     try {
       const stt = await sarvamStt({
         audioBlob: cleanBlob,
         filename: params.filename || "incident.m4a",
-        languageCode: lang,
+        languageCode: "unknown",
       });
       rawTranscript = (stt.transcript || "").trim();
     } catch (sttErr) {
@@ -1046,30 +1073,9 @@ export async function sarvamDictateIncident(params: {
     throw new Error("Could not hear speech in recording. Try speaking closer to the mic.");
   }
 
-  // Attempt to parse structured output from output_rules if present
-  let parsed: Record<string, unknown> = {};
-  const structuredCandidate =
-    data.output ?? data.structured_output ?? data.result ?? data.text ?? data.dictated_text;
-  if (structuredCandidate && typeof structuredCandidate === "object") {
-    parsed = structuredCandidate as Record<string, unknown>;
-  } else if (typeof structuredCandidate === "string") {
-    const jsonMatch = structuredCandidate.match(/\{[\s\S]*\}/);
-    if (jsonMatch) {
-      try {
-        parsed = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
-      } catch {
-        // Structure with Sarvam 105B below
-      }
-    }
-  }
-
-  // If Dictate returned plain cleaned text (or Saaras fallback ran), structure via Sarvam 105B
-  if (!readStringField(parsed, ["summary"])) {
-    const llmParsed = await structureIncidentWithSarvam105B(rawTranscript, apiKey);
-    if (llmParsed) {
-      parsed = { ...parsed, ...llmParsed };
-    }
-  }
+  // Always extract clean English summary, vehicle/plate, route/area & severity via Sarvam 105B
+  const parsed =
+    (await structureIncidentWithSarvam105B(rawTranscript, apiKey)) ?? {};
 
   const plateFallback = extractRideFieldsFromText(rawTranscript).vehicleNumber;
   const summary =
