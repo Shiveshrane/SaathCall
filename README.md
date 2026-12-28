@@ -1,78 +1,109 @@
 # SaathCall
 
-**SaathCall** is a mobile-first, privacy-first covert safety companion (installable Android PWA + disguised home-screen shortcut apps + Family Live Tracker) built for late-night cab/auto rides and solo commutes in India.
+**SaathCall** is a free, open-to-everyone, privacy-first **covert safety & social bailout companion** built across a **Native iOS & Android App** (`mobile/` — Expo React Native), an **Installable Web PWA**, and a **Zero-Install Family Live Tracker** (`https://saath-call.vercel.app`).
 
-- **Live Demo:** https://saath-call.vercel.app
+- **Live Web App & Backend:** https://saath-call.vercel.app
 - **Family Live Tracker Example:** https://saath-call.vercel.app/family/ananya-9482
+- **Telegram Alert Bot (100% Free):** [@saathcall_alert_bot](https://t.me/saathcall_alert_bot)
 - **Hackathon Tracks:** `06 · Call Family More` & `Open Initiative / Open Track`
 
-> **Credit Protection Notice:** The public Vercel deployment defaults to **Mock AI Mode (0 credits)** so anyone can test the full UX freely. Flip the 1-tap toggle on the Home screen to switch into **Live Sarvam AI** (90-second cap for live Voice Agents, 8-turn cap for clip fallback).
+> **Credit Protection Notice:** Both the Web PWA and Mobile App include a toggle between **Demo / Mock Mode (0 credits)** and **Live Sarvam AI** (90-second cap for live Voice Agents, 8-turn cap for clip fallback) so judges and testers can explore safely before flipping into Live AI.
 
 ---
 
 ## Why SaathCall?
 
-When someone feels unsafe in a cab, auto, or empty stretch, an obvious "SOS" app can escalate danger if glanced at, and a static fake call screen falls apart the moment they have to talk.
+When someone feels unsafe in a late-night cab, auto, or empty stretch, an obvious red "SOS" app can escalate danger if glanced at — and a static fake call screen falls apart the moment they have to actually talk. And sometimes, you simply need a believable phone call to politely step out of an awkward gathering or social event (**Social Bailout Mode**).
 
-SaathCall combines **realistic live Indic decoy calls**, **disguised outside-app home-screen shortcuts**, **silent catchphrase-triggered SOS**, and a **live family tracking dashboard** — while keeping personal contacts, phone numbers, Telegram IDs, secret catchphrases, and Safe-End PINs **strictly on the rider's own device** (`IndexedDB`).
+SaathCall combines **sub-second live Indian-language decoy calls**, **separate Home Screen decoy crash triggers**, **silent catchphrase-triggered SOS**, **camera plate & vehicle scanning**, **post-ride voice incident reports**, and **one-time zero-install family live tracking links** — while keeping all personal data **100% on the user's own device** (`SQLite` + hardware `Keychain / Keystore` on mobile; `IndexedDB` on web).
 
 | | Built-in Phone SOS | SaathCall |
 | :--- | :--- | :--- |
-| **When it works** | Reactive — only pulled *after* danger escalates | Preventive + reactive — deters threats early via a live decoy family call |
-| **Visibility to threat** | Loud siren, countdown, giant red Emergency screen | Completely covert — looks like a normal call or utility app; only a 6px dim-green dot |
-| **How you trigger it** | Pressing power button 5× rapidly (obvious if watched) | Speaking an innocent secret catchphrase naturally on a call (or disguised Retry shortcut) |
-| **If forced to hang up** | Alert stops immediately | Closing the call UI keeps live GPS running until a 4-digit Safe-End PIN or Family Confirm Safe |
-| **What family receives** | Static SMS/location link | Instant Telegram alert with inline **Confirm Safe** button, live moving map, anomaly alerts & regional audio briefing |
+| **When it helps** | Reactive — only pulled *after* danger escalates | Preventive + reactive — deters threats early via a live two-way decoy family call (plus zero-GPS **Bailout Mode** for introverts) |
+| **Visibility to threat** | Loud siren, countdown, giant red Emergency screen | Completely covert — looks like an ordinary call; decoy caller **never** mentions GPS, tracking, or cab numbers if overheard; only a 6px dim-green dot confirms live tracking |
+| **How you trigger it** | Pressing power button 5× rapidly (obvious if watched) | Tap a separate **Calculator / Journal / Notes** Home Screen icon → realistic OS crash → **Send Diagnostic** → random 3–10s delay → random family persona calls; or speak an innocent catchphrase naturally during a call |
+| **If forced to hang up** | Alert stops immediately | Closing the call screen keeps live GPS streaming in the background until a 4-digit **Safe-End PIN** or Family **Confirm Safe** |
+| **What family receives** | Static SMS link | Instant Telegram alert in each family member's native language with a **one-time per-trip map link**, vehicle plate + visual description, Sarvam Prism distress scores, inline **Confirm Rider Safe** button, and regional audio briefings |
 
 ---
 
-## Architecture (9 Sarvam AI Products + 0-Credit Live Tracking)
+## Architecture (9 Live Sarvam AI Products + Zero-PII Relay)
 
 ```mermaid
 flowchart LR
-    A["Rider Android PWA (IndexedDB v3 Vault)"] -->|"Pre-Ride Photo"| DOC["Sarvam Document AI (/doc-ai/v1)"]
-    DOC -->|"Ephemeral Vehicle & Driver"| A
-    A -->|"Disguise Shortcut / Call Pickup"| B["FakeCallScreen + VoiceCallEngine"]
-    B -->|"Signed WS URL Handshake"| C["Vercel API /api/voice-agent/*"]
-    C -->|"X-API-Key (server-only)"| D["Sarvam Voice Agents (Samvaad)"]
-    D <-->|"Sub-second Audio Stream (wss://)"| B
+    A["SaathCall Native Mobile (iOS/Android SQLite + Keychain) & Web PWA"] -->|"Pre-Ride Photo / Screenshot"| DOC["Sarvam Document AI (/doc-ai/v1) + Sarvam Vision"]
+    DOC -->|"Plate + Visual Vehicle Description (Photo Discarded)"| A
+    A -->|"Call Now / Scheduled Ring / Decoy Shortcut"| B["Incoming + Active Call Engine"]
+    B -->|"Signed WS URL Handshake (Male/Female App ID)"| C["Vercel API /api/voice-agent/*"]
+    C -->|"X-API-Key (server-only)"| D["Sarvam Voice Agents (Samvaad · 11 Languages)"]
+    D <-->|"Sub-second Audio Stream (wss:// + Hardware AEC)"| B
     B -.->|"Clip Fallback"| E["Saaras v4 STT + Sarvam 105B + Bulbul v4 Flash"]
     B -->|"Every user utterance"| F["Sarvam Prism (/v2/systemone via Token Factory)"]
     F -->|"Catchphrase / Distress"| M["Mayura / Sarvam Translate (/translate)"]
-    M -->|"Per-contact Native Language"| G["Tier-1 & Tier-2 Telegram Bot Alerts"]
-    A -->|"Real Phone GPS (every 4s)"| H["Upstash Redis Ephemeral Relay (Auto-TTL)"]
-    H -->|"3s Polling"| I["Family Live Dashboard (/family/[code])"]
+    M -->|"Per-contact Native Language"| G["Tier-1 & Tier-2 Telegram Bot Alerts (@saathcall_alert_bot)"]
+    A -->|"Live GPS (Foreground + Background Task)"| H["Upstash Redis Ephemeral Relay (10-min Auto-TTL)"]
+    H -->|"3s Polling"| I["One-Time Family Dashboard (/family/trip-...)"]
     I -->|"Timeline & Audio Briefing"| J["Mayura Translate + Bulbul v4 Flash TTS"]
-    A -->|"Post-Ride Voice Note"| DIC["Sarvam Dictate (/v2/dictate)"]
-    DIC -->|"112-Ready Report (On-Device Only)"| A
+    A -->|"Post-Ride Voice Note (16kHz Mono AAC)"| DIC["Sarvam Dictate (/v2/dictate) + Sarvam 105B"]
+    DIC -->|"112-Ready Report (On-Device SQLite / IndexedDB Only)"| A
 ```
 
 ### Sarvam AI Products Used (9 Live in App)
 
 | Product | Model / SDK / Endpoint | Role in SaathCall |
 | :--- | :--- | :--- |
-| **Voice Agents** | `@sarvam/voice-agents-sdk/browser` | Sub-second streaming two-way decoy phone call with natural barge-in & dynamic `agent_variables` (zero phone number rental) |
-| **Sarvam Prism** | `sarvam-prism` (`/v2/systemone`) | Real-time covert catchphrase & distress detection via Decisions API (`noul` + `score`) |
-| **Sarvam 105B** | `sarvam-105b-conversations` | Fallback two-way Indic decoy persona dialogue & conversational reasoning |
-| **Token Factory** | `/v2/chat/completions` & `/v2/systemone` | Sovereign Indian GPU inference API powering Sarvam 105B & Sarvam Prism |
-| **Bulbul** | `bulbul:v4-flash` | Natural Indian-language decoy caller voice + Family Dashboard regional spoken briefings |
-| **Saaras** | `saaras:v4` (`mode: "codemix"`) | Codemix Hinglish/Indic speech-to-text transcription in clip fallback mode |
-| **Mayura / Sarvam Translate** | `mayura:v1` (`modern-colloquial`) + `sarvam-translate:v1` (`/translate`) | Per-contact native-language Telegram SOS alerts + Family Dashboard timeline & audio briefing translation |
-| **Document AI** | Sarvam Vision (`/doc-ai/v1/job/extract` & `parse`) | 1-tap pre-ride Uber/Ola screenshot or auto-plate scan extracting vehicle plate & driver with zero manual typing (image discarded immediately) |
-| **Dictate** | `dictate-v1` (`/v2/dictate` with `style` + `output_rules`) | Hands-free post-ride Hinglish/regional voice incident notes formatted into structured 112-ready reports stored strictly on-device in IndexedDB |
+| **Voice Agents** | `@sarvam/voice-agents-sdk` (`react-native` & `browser`) | Sub-second streaming two-way decoy phone calls with natural barge-in, **dual Male & Female voice agent routing**, dynamic `agent_variables`, and **all 11 Sarvam Indian languages** (zero phone number rental) |
+| **Sarvam Vision** | `sarvam-vision-v1` (`/v2/chat/completions`) | Runs in parallel with Document AI to read angled 1-line & 2-line Indian cab/auto plates and generate rich visual vehicle descriptions (color, body style, yellow/white/EV plate, roof/stickers) |
+| **Document AI** | `/doc-ai/v1/job/extract` & `/parse` | Structured OCR extraction from Uber/Ola/Rapido screenshots & auto/cab photos (original image is discarded immediately in memory) |
+| **Sarvam Prism** | `sarvam-prism` (`/v2/systemone`) | Real-time covert catchphrase & distress detection running silently in the background on every user utterance |
+| **Sarvam 105B** | `sarvam-105b-conversations` | Structures post-ride voice incident logs into clean English + uppercase license plates + routes/areas + 112 messages, and powers clip-fallback conversation & family briefings |
+| **Token Factory** | `/v2/chat/completions` & `/v2/systemone` | Sovereign Indian GPU inference powering Sarvam 105B & Sarvam Prism |
+| **Dictate** | `/v2/dictate` (`language_code: "auto"`, `style` + `output_rules`) | Hands-free post-ride voice incident dictation (English, Hinglish, Hindi, Marathi, regional) saved strictly on-device |
+| **Mayura / Sarvam Translate** | `mayura:v1` (`modern-colloquial`) + `sarvam-translate:v1` (`/translate`) | Per-contact native-language Telegram alerts + Family Dashboard timeline & regional audio briefing translation |
+| **Bulbul & Saaras** | `bulbul:v4-flash` & `saaras:v4` (`codemix`) | Regional spoken family briefings + clip-fallback speech-to-text & text-to-speech |
 
 ---
 
-## Key Features
+## Complete Feature List
 
-- **Disguised Outside-App Shortcuts:** Separate installable PWA routes (`/disguise/calculator`, `/disguise/notes`, `/disguise/journal`) with unique icons and toggleable **Fail-to-Open Retry Confirmation** cover.
-- **1-Tap Decoy Calls (`Papa`, `Maa`, `Didi`, Custom Personas):** Instant active call or random `1–10s` incoming ring with synthesized ringtone, vibration, `HD` badge, and realistic ear-level vs Speaker volume control.
-- **Covert UX Rule:** Rider screens never flash red, play sirens, or display "SOS" / "AI" — only a subtle **6px dim-green dot** next to the call timer confirms active tracking.
-- **One-Time Per-Session Tracking Links (Zero-Install Family Access):** Every live call generates a brand-new, unguessable one-time link (`/family/trip-...`) sent via Telegram so family members never install an app, only see *that* single trip's GPS/transcripts/Prism scores, and the link auto-deletes 10 minutes after Safe-End.
-- **100% Free & Open to Everyone:** Built as a free public-safety companion using Telegram Bot API push alerts (`@saathcall_alert_bot`) with zero subscription paywalls and 100% on-device privacy (`IndexedDB` v3).
-- **100% On-Device Privacy (`IndexedDB`):** Family contacts, phone numbers, Telegram Chat IDs, catchphrases, personas, voice incident logs, and Safe-End PIN stay inside `saathcall_device_db` on the rider's phone. Upstash Redis holds only ephemeral per-trip GPS coordinates with automatic expiration.
-- **Instant Telegram Alerts + Remote Safe-End:** Tier-1 calm pickup alert + Tier-2 urgent Sarvam Prism alert via `@saathcall_alert_bot` with inline buttons (**Open Live Moving Map**, **Google Maps Pin**, **Confirm Rider Safe** — remotely stops the rider's phone GPS).
-- **Judge Demo Simulator:** Collapsible drawer on both Rider Home and `/family/[code]` with 1-click **Simulate Catchphrase + Moving Cab** and **Trigger Sudden Stop Anomaly** at 0 credits.
+### 1. Dual Call Modes & Sleek "Ink & Marigold" Native UI
+- **Safety Call Mode:** Realistic two-way AI family call paired with live background GPS streaming, Sarvam Prism silent catchphrase monitoring, and instant one-time Telegram alerts.
+- **Social Bailout Call Mode (for Introverts & Awkward Situations):** Polite, believable escape calls (`Boss`, `Roommate`, or custom callers) using **AI voice only — zero GPS tracking and zero Telegram alerts**.
+- **Hero Call Studio & Scheduled Rings:** Pick a caller with one tap, hit **Call now**, or schedule an incoming ring in **`10 sec`**, **`30 sec`**, **`1 min`**, or **`Surprise`** (random 1–10s) so you can put your phone in your pocket and receive a natural ring.
+- **Setup Readiness Checklist:** Automatically guides first-time users through linking a family member on Telegram, setting a personal Safe-End PIN, and adding catchphrases — then disappears once protected.
+
+### 2. Separate Home Screen Decoy Icon Trigger (`Calculator` / `Journal` / `Notes`)
+- **Normal SaathCall Launch:** Opening the SaathCall icon always opens the normal SaathCall app cleanly.
+- **External Decoy Shortcut (`saathcall://decoy?app=Calculator|Journal|Notes`):** Place a separate **Calculator**, **Journal**, or **Notes** shortcut icon on your iPhone Home Screen (via a 15-second Apple Shortcut from the in-app setup sheet) or Android Home Screen.
+- **Realistic Crash → Delayed Random Caller:** Tapping the decoy icon opens a realistic OS error dialog (**`"Calculator" Cannot Be Opened`** → **`Send Diagnostic`**). Tapping **Send Diagnostic** returns cleanly to Home, waits a **random 3–10 seconds**, and triggers an incoming Safety Call from a **randomly picked Safety persona** (never repeating the previous caller).
+
+### 3. Live Two-Way Native Voice Across 11 Indian Languages & Dual Voice Genders
+- **Custom Native Audio Engine** ([nativeAudioInterface.ts](file:///Users/shiveshrane/Desktop/SaathCall/mobile/src/services/nativeAudioInterface.ts)): Built on `react-native-audio-api@1.0.3` with native device-rate `AudioContext`, linear `srcRate → 16 kHz` microphone resampling, Apple `iosVoiceProcessing` & Android `voiceCommunication` hardware AEC/NS/AGC, and real **Earpiece ↔ Speaker** switching (starts discreetly on Earpiece by default).
+- **Male & Female Voice Agent Routing:** Automatically routes Male personas (`Papa`, `Bhaiya`, `Boss`) to `SARVAM_AGENT_APP_ID` / `SARVAM_AGENT_APP_ID_MALE` and Female personas (`Maa`, `Didi`, `Roommate`) to `SARVAM_AGENT_APP_ID_FEMALE`.
+- **11 Supported Languages Per Caller:** Configure each caller independently in **Hindi, Marathi, English, Gujarati, Bengali, Tamil, Telugu, Kannada, Malayalam, Punjabi, or Odia** — dynamically passing `initial_language_name`, `agent_variables.language`, and native-script opening greetings.
+- **Overhearing Safety Guardrail:** Decoy caller prompts strictly forbid mentioning live location, GPS, cab numbers, tracking, alerts, or AI — keeping you safe even if someone sitting next to you overhears the call.
+
+### 4. Pre-Ride Camera & Screenshot Scanner (Document AI + Sarvam Vision)
+- Snap a live photo of an auto/cab plate with the native camera or pick an Uber/Ola/Rapido screenshot from Photos.
+- Extracts **1-line & 2-line Indian license plates** (including Bharat `BH` series), driver name, pickup/drop, **and a rich visual vehicle description** (*e.g., "White Maruti Dzire sedan with yellow commercial plate"*).
+- **Zero Photo Storage:** Image bytes are processed in memory and discarded immediately; extracted ride details attach ephemerally to your active Safety Call, appear in family Telegram alerts & the live map, and auto-clear the moment you enter your Safe-End PIN.
+
+### 5. Post-Ride Voice Incident Log (Sarvam Dictate + Sarvam 105B)
+- Prompted gently right after you confirm Safe-End (*"Glad you're home safe — save a private voice note?"*) or accessible anytime from Home → **Voice report**.
+- Records compact **16 kHz mono AAC** audio (up to 28 seconds, ~110 KB), auto-detects English / Hinglish / regional speech via Sarvam Dictate, and extracts a clean English summary, formatted uppercase license plate, route/area/landmarks, severity (`LOW`/`MEDIUM`/`HIGH`), and a **112 / family-ready shareable message**.
+- Stored **100% locally on-device** (`SQLite` on mobile, `IndexedDB` on web) — never uploaded to any database.
+
+### 6. One-Time Per-Trip Family Live Tracker & Free Telegram Alerts
+- Every real Safety Call generates a fresh, unguessable one-time link (`/family/trip-...`) so family members **never install an app** and only see *that single trip*.
+- Instant **Tier-1 (Calm Pickup)** and **Tier-2 (Urgent Sarvam Prism)** Telegram push alerts via [@saathcall_alert_bot](https://t.me/saathcall_alert_bot), auto-translated into each contact's preferred Indian language via **Mayura**.
+- Inline Telegram buttons: **Open Live Moving Map**, **Google Maps Pin**, and **Confirm Rider Safe** (remotely stops GPS streaming on the rider's phone).
+- Live map shows moving GPS breadcrumb trail, speed/sudden-stop/highway anomalies, vehicle plate & visual details, Sarvam Prism confidence meters, and **Listen in Regional Language** (`Bulbul v4 Flash`).
+- **Auto-Destruct Ephemeral Relay:** Upstash Redis stores only temporary trip coordinates/events and auto-expires 10 minutes after Safe-End.
+
+### 7. 100% On-Device Privacy Vault
+- **Mobile (`mobile/`):** Contacts, personas, and incident reports live in local **`expo-sqlite`** (`saathcall_mobile.db`); your 4-digit **Safe-End PIN** (with eye-reveal toggle in Vault) and **secret catchphrases** are hardware-encrypted in **iOS Keychain / Android Keystore** via `expo-secure-store`.
+- **Web PWA:** All personal data lives in browser **`IndexedDB` v3** (`saathcall_device_db`).
+- **Instant Safe-End PIN Close:** Entering the 4th correct digit stops GPS synchronously and closes immediately without waiting on network latency.
 
 ---
 
@@ -80,50 +111,43 @@ flowchart LR
 
 | Variable | Required? | Purpose |
 | :--- | :--- | :--- |
-| `NEXT_PUBLIC_DEFAULT_MOCK` | Recommended (`true`) | Defaults app to 0-credit Mock Mode on Vercel |
-| `SARVAM_API_KEY` | For Live AI | Server-side Sarvam API key (never exposed to browser) |
-| `SARVAM_AGENT_ORG_ID` | For Voice Agents | Sarvam Organization ID for live WebSocket agent |
-| `SARVAM_AGENT_WORKSPACE_ID` | For Voice Agents | Sarvam Workspace ID for live WebSocket agent |
-| `SARVAM_AGENT_APP_ID` | For Voice Agents | Sarvam Base Voice Agent App ID |
+| `NEXT_PUBLIC_DEFAULT_MOCK` | Recommended (`true`) | Defaults initial state to 0-credit Demo/Mock mode |
+| `SARVAM_API_KEY` | For Live AI | Core Sarvam API key (`api.sarvam.ai` — Prism, 105B, Vision, Document AI, Dictate, Mayura, Bulbul, Saaras) |
+| `SARVAM_VOICE_AGENT_API_KEY` | For Voice Agents | Dedicated Sarvam Voice Agents API key (`apps.sarvam.ai`, falls back to `SARVAM_API_KEY`) |
+| `SARVAM_AGENT_ORG_ID` | For Voice Agents | Sarvam Organization ID |
+| `SARVAM_AGENT_WORKSPACE_ID` | For Voice Agents | Sarvam Workspace ID |
+| `SARVAM_AGENT_APP_ID` | For Voice Agents | Default / Male committed Sarvam Voice Agent App ID |
+| `SARVAM_AGENT_APP_ID_MALE` | Optional | Explicit Male Voice Agent App ID (defaults to `SARVAM_AGENT_APP_ID`) |
+| `SARVAM_AGENT_APP_ID_FEMALE` | Recommended | Female Voice Agent App ID for Maa / Didi / female personas (falls back to `SARVAM_AGENT_APP_ID`) |
 | `SARVAM_AGENT_VERSION` | Optional | Specific committed agent version number |
-| `UPSTASH_REDIS_REST_URL` | For Vercel sync | Ephemeral GPS relay (auto-falls back to memory locally) |
+| `UPSTASH_REDIS_REST_URL` | For Vercel sync | Ephemeral per-trip GPS relay (auto-falls back to memory locally) |
 | `UPSTASH_REDIS_REST_TOKEN` | For Vercel sync | Upstash REST write token |
 | `TELEGRAM_BOT_TOKEN` | For instant push | Free Telegram Bot API token (`@saathcall_alert_bot`) |
 | `NEXT_PUBLIC_APP_URL` | Optional | Base URL for alert links (auto-detected on Vercel) |
 
 ---
 
-## One-Time Sarvam Base Agent Setup (2 Minutes)
+## Sarvam Voice Agent Setup (Male + Female Voices, 2 Minutes)
 
-Create **one** generic Voice Agent in your Sarvam Dashboard (`Voice Agents -> Create Agent`) so every user can inject their own on-device name & persona dynamically at call start:
+Create **two** generic Voice Agents in your Sarvam Dashboard (`Voice Agents → Create Agent` — one with a **Male Bulbul voice** and one with a **Female Bulbul voice**) so every user can inject their own on-device persona, language, and name dynamically at call start:
 
-- **Suggested Languages:** Hindi, English (add Marathi, Tamil, Telugu, Kannada as desired)
+- **Enabled Languages:** Hindi, Marathi, English (and any of Sarvam's 11 supported languages: Gujarati, Bengali, Tamil, Telugu, Kannada, Malayalam, Punjabi, Odia)
 - **System Prompt:**
   ```text
   You are roleplaying as {{persona_name}} ({{relation}}) on a completely normal, everyday family phone call with {{rider_name}} in India.
-  Reply warmly in 1 to 2 very short spoken sentences (under 20 words).
-  Sound 100% ordinary and natural — like a real Indian parent or sibling chatting about dinner, traffic, or waiting outside the gate.
+  Speak naturally in {{language}} in 1 to 2 very short spoken sentences (under 20 words).
+  Sound 100% ordinary and warm — like a real Indian parent or sibling chatting about dinner, traffic, or waiting outside the gate.
   STRICT SAFETY RULE (SOMEONE NEARBY MAY OVERHEAR THE PHONE):
   NEVER mention live location, GPS, tracking, cab/auto numbers, alerts, SOS, emergency, police, AI, or bots — even if {{rider_name}} sounds anxious or says an unusual phrase.
   If {{rider_name}} sounds stressed, mentions a secret item/phrase, or asks you to stay on the line, stay totally calm and ordinary using this tone: "{{reassurance_line}}" — just chat normally and say you are waiting right outside the gate until they walk in.
   ```
-- Copy `org_id`, `workspace_id`, and `app_id` from the **Agents SDK** page into Vercel Environment Variables (`SARVAM_AGENT_ORG_ID`, `SARVAM_AGENT_WORKSPACE_ID`, `SARVAM_AGENT_APP_ID`). No phone number rental is required.
+- Click **Commit agent** on both agents, then add `SARVAM_AGENT_ORG_ID`, `SARVAM_AGENT_WORKSPACE_ID`, `SARVAM_AGENT_APP_ID` (Male), `SARVAM_AGENT_APP_ID_FEMALE` (Female), and `SARVAM_VOICE_AGENT_API_KEY` to Vercel Environment Variables. No phone number rental is required.
 
 ---
 
-## 2–3 Minute Hackathon Demo Video Script
+## Running Locally & Building Mobile Apps
 
-1. **0:00–0:25 (The Problem):** Late-night cab scenario — why obvious red SOS screens escalate risk and static fake calls fail when you have to talk.
-2. **0:25–0:55 (Disguised Outside-App Shortcut):** Open the disguised **Calculator** shortcut on Android → *Fail to open* → **Retry** → **Retry** → incoming realistic call from **Papa**.
-3. **0:55–1:40 (Live Sarvam Voice Agent + Covert Prism):** Accept call (GPS starts instantly + Tier-1 Telegram alert arrives). Have a natural Hinglish conversation powered by **Sarvam Voice Agents** (sub-second latency + barge-in). Speak the secret catchphrase (*"blue file bag mein hai"*). Show **no red screen / no alarm** — only the subtle 6px green dot, calm deterrence voice, and **Tier-2 Urgent Telegram SOS** powered by **Sarvam Prism**.
-4. **1:40–2:20 (Family Live Dashboard):** Open `/family/[code]` on laptop — show live moving Leaflet map, breadcrumb trail, **Sarvam Prism Analysis** confidence bars, **Sudden Stop Anomaly**, and **Listen in Regional Language** (`Sarvam 105B` + `Bulbul v4 Flash`).
-5. **2:20–2:45 (Privacy & Safe-End):** Show **IndexedDB** privacy (zero PII in Upstash Redis), hang up call (tracking stays live), and confirm safe via **4-digit Safe-End PIN** or Telegram's **Confirm Rider Safe** button (10-min auto-delete TTL).
-
----
-
-## Running Locally
-
-### Web PWA + Shared Backend + Family Tracker (Root)
+### 1. Web PWA + Shared Backend + Family Tracker (Root)
 
 ```bash
 npm install
@@ -132,21 +156,69 @@ npm run dev
 
 Open `http://localhost:3000` for the Rider PWA and `http://localhost:3000/family/ananya-9482` for the Family Live Tracker.
 
-### Native Mobile App (`mobile/` — Expo React Native)
+### 2. Native iOS App on Physical iPhone (`mobile/` — Expo + Xcode)
 
-The `mobile/` app reuses your live Vercel API (`https://saath-call.vercel.app/api/*`) with **100% on-device storage** (`expo-sqlite` + hardware-encrypted `expo-secure-store`).
+The `mobile/` app talks directly to your Vercel backend (`https://saath-call.vercel.app/api/*`) with 100% on-device storage (`expo-sqlite` + `expo-secure-store`) and full native C++ `react-native-audio-api` streaming + native camera (`expo-image-picker`).
 
-**Test instantly on iPhone (Expo Go — no Xcode needed):**
 ```bash
 cd mobile
 npm install
-npx expo start
+npx expo prebuild --platform ios
 ```
-Scan the QR code in the **Expo Go** app on your iPhone. *(Supports Mock 0-credit mode, live `expo-audio` Sarvam clip loop, Safety + Social Bailout calls, Calculator disguise, real GPS, and one-time Telegram links.)*
+1. Open `mobile/ios/SaathCall.xcworkspace` in **Xcode**, select your Apple Developer Team under **Signing & Capabilities**, connect your iPhone (with Developer Mode ON), and press **`⌘R`**.
+2. Start Metro for live reload during development:
+   ```bash
+   npx expo start --dev-client --tunnel
+   ```
+3. To carry SaathCall standalone on your iPhone without USB/Metro, switch Xcode's scheme from **Debug** to **Release** and press **`⌘R`** once.
 
-**Build full native Android Dev APK (free EAS Cloud — no Android Studio needed):**
+### 3. Native Android APK (`mobile/` — EAS Cloud or Local USB)
+
+**Standalone Android `.apk` via free EAS Cloud (no Android Studio required):**
 ```bash
 cd mobile
-npx eas-cli build -p android --profile development
+npx eas-cli login
+npx eas-cli build -p android --profile preview
 ```
-Install the `.apk` on Android to unlock **`@sarvam/voice-agents-sdk/react-native`** sub-second streaming and disguised background GPS.
+Scan the QR code when the build finishes to install the standalone `.apk` directly on any Android phone.
+
+**Or local USB build (with Android Studio / `adb` installed):**
+```bash
+cd mobile
+npx expo run:android --device
+```
+
+---
+
+## Repository Structure
+
+```text
+SaathCall/
+├── app/
+│   ├── page.tsx                        # Web PWA Rider Console
+│   ├── disguise/[app]/page.tsx         # Web PWA Disguised Calculator/Notes/Journal routes
+│   ├── family/[circleCode]/page.tsx    # Zero-Install One-Time Family Live Tracker
+│   └── api/
+│       ├── voice-agent/                # Locked Sarvam Voice Agent config & signed WS proxy (Male + Female)
+│       ├── prism/                      # Sarvam Prism covert catchphrase & distress scoring
+│       ├── doc-scan/                   # Parallel Sarvam Document AI + Vision plate & vehicle scanner
+│       ├── dictate/                    # Sarvam Dictate + 105B structured voice incident reports
+│       ├── translate/                  # Mayura / Sarvam Translate regional text
+│       ├── stt/ & tts/ & chat/         # Saaras STT, Bulbul TTS, Sarvam 105B clip fallback & briefings
+│       ├── notify/whatsapp/            # Free Telegram Bot alerts + remote Confirm Safe webhook
+│       └── sos/stream/                 # Ephemeral Upstash Redis GPS relay (auto-TTL)
+├── lib/                                # Shared Sarvam AI client, IndexedDB v3 vault, state machine
+├── components/                         # Web PWA UI, VoiceCallEngine, FamilySituationFeed, DemoSimulator
+└── mobile/                             # Native iOS & Android App (Expo SDK 58 + React Native)
+    ├── App.tsx                         # Deep-link decoy router, live trip orchestration, floating dock
+    ├── app.json & eas.json             # iOS/Android permissions, plugins, EAS APK build profiles
+    └── src/
+        ├── theme.ts                    # Ink & Marigold design tokens + serif display typography
+        ├── storage/deviceVault.ts      # On-device expo-sqlite + Keychain/Keystore SecureStore vault
+        ├── services/
+        │   ├── nativeAudioInterface.ts # Custom react-native-audio-api 16kHz AEC + Earpiece/Speaker engine
+        │   ├── voiceEngine.ts          # Hybrid Voice Agent (Male/Female, 11 languages) + clip/mock engine
+        │   └── locationService.ts      # Background GPS task, anomalies, one-time Telegram dispatch
+        ├── screens/                    # HomeTab, FamilyTab (Vault), PersonasTab (Callers), DecoyCrashScreen, Incoming/Active Call
+        └── components/                 # RideScanModal, IncidentReportModal, DecoyShortcutModal, SafeEndPinModal
+```
