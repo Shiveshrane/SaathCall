@@ -658,10 +658,12 @@ async function trySarvamVisionExtract(params: {
 }): Promise<Record<string, unknown> | null> {
   const dataUri = `data:${params.mime};base64,${params.base64}`;
   const prompt = [
-    "You are reading a photo of an Indian cab, auto-rickshaw license plate, or Uber/Ola/Rapido ride screenshot.",
-    "Carefully read ANY vehicle registration number / license plate visible in the photo (even if split across 2 lines, e.g. MH 01 DR 4829, GA 08 AB 1234, KA 05 MN 9988, DL 3C AB 4321).",
+    "You are a safety assistant analyzing a photo of an Indian cab, auto-rickshaw, car, bike, or Uber/Ola/Rapido ride screenshot.",
+    "1) Read ANY vehicle registration / license plate number visible (even if split across 2 lines, e.g. MH 01 DR 4829, GA 08 AB 1234, KA 05 MN 9988, DL 3C AB 4321).",
+    "2) Identify the vehicle concisely in vehicle_type (color + make/model + body style, e.g. 'White Maruti Dzire Sedan', 'Black & Yellow Bajaj Auto-Rickshaw', 'Silver Hyundai i20 Hatchback').",
+    "3) Give a rich, practical 1-2 sentence safety description in vehicle_description: exact color, vehicle body type/model if recognizable, plate color (yellow commercial / white private / green EV), roof/tarp color, visible stickers, decals, dents, bumper/rack details, or cab branding.",
     "Return ONLY valid JSON with these exact keys (use empty string if not visible):",
-    '{"vehicle_number":"","driver_name":"","vehicle_type":"","pickup_location":"","drop_location":""}',
+    '{"vehicle_number":"","vehicle_type":"","vehicle_description":"","driver_name":"","pickup_location":"","drop_location":""}',
   ].join(" ");
 
   const endpoints = [
@@ -682,7 +684,7 @@ async function trySarvamVisionExtract(params: {
           body: JSON.stringify({
             model: ep.model,
             temperature: 0.1,
-            max_tokens: 220,
+            max_tokens: 340,
             messages: [
               {
                 role: "user",
@@ -694,7 +696,7 @@ async function trySarvamVisionExtract(params: {
             ],
           }),
         },
-        14_000,
+        16_000,
       );
       if (!res.ok) continue;
       const data = (await res.json().catch(() => ({}))) as {
@@ -747,7 +749,13 @@ export async function sarvamDocumentScan(params: {
       },
       vehicle_type: {
         type: "string",
-        description: "Cab model, auto rickshaw, or ride service (e.g. Uber Go, Maruti Dzire, Auto)",
+        description:
+          "Vehicle color, make/model, and type (e.g. White Maruti Dzire Sedan, Black & Yellow Auto-Rickshaw, Uber Go)",
+      },
+      vehicle_description: {
+        type: "string",
+        description:
+          "Detailed visual description of the vehicle: color, body style, yellow/white/green plate, stickers, roof color, distinguishing features",
       },
       pickup_location: {
         type: "string",
@@ -781,15 +789,18 @@ export async function sarvamDocumentScan(params: {
     );
   };
 
-  let resultPayload: Record<string, unknown> = {};
-  let docAiSucceeded = false;
-
-  try {
-    let res = await submitForm("extract");
-    if (!res.ok && (res.status === 400 || res.status === 422 || res.status === 404)) {
-      res = await submitForm("parse");
-    }
-    if (res.ok) {
+  // Run Document AI OCR/Extract AND Sarvam Vision visual analysis in parallel
+  // so we capture both crisp plate text and rich visual vehicle appearance!
+  const docAiPromise = (async (): Promise<{
+    payload: Record<string, unknown>;
+    ok: boolean;
+  }> => {
+    try {
+      let res = await submitForm("extract");
+      if (!res.ok && (res.status === 400 || res.status === 422 || res.status === 404)) {
+        res = await submitForm("parse");
+      }
+      if (!res.ok) return { payload: {}, ok: false };
       const submitted = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       const jobId =
         typeof submitted.job_id === "string"
@@ -797,12 +808,17 @@ export async function sarvamDocumentScan(params: {
           : typeof submitted.id === "string"
             ? submitted.id
             : "";
-      resultPayload = jobId ? await pollDocAiJob(jobId, apiKey) : submitted;
-      docAiSucceeded = true;
+      const payload = jobId ? await pollDocAiJob(jobId, apiKey) : submitted;
+      return { payload, ok: true };
+    } catch (err) {
+      console.warn("[sarvamDocumentScan] Document AI job fallback:", err);
+      return { payload: {}, ok: false };
     }
-  } catch (err) {
-    console.warn("[sarvamDocumentScan] Document AI job fallback:", err);
-  }
+  })();
+
+  const visionPromise = trySarvamVisionExtract({ base64, mime, apiKey });
+  const [{ payload: resultPayload, ok: docAiSucceeded }, visionObj] =
+    await Promise.all([docAiPromise, visionPromise]);
 
   // Normalize extracted fields from Sarvam's official `result` object or nested documents
   const candidateObj =
@@ -815,48 +831,73 @@ export async function sarvamDocumentScan(params: {
   const collectedDocText = collectTextFromDocuments(resultPayload);
   const combinedText = `${collectedDocText}\n${JSON.stringify(resultPayload)}`;
   const regexFallback = extractRideFieldsFromText(combinedText);
+  const visionRegex = visionObj
+    ? extractRideFieldsFromText(JSON.stringify(visionObj))
+    : null;
 
-  let vehicleNumber =
+  const vehicleNumber =
     readStringField(candidateObj, ["vehicle_number", "vehicleNumber", "plate", "registration_number"]) ||
-    regexFallback.vehicleNumber;
-  let driverName =
+    (visionObj
+      ? readStringField(visionObj, ["vehicle_number", "vehicleNumber", "plate"])
+      : "") ||
+    regexFallback.vehicleNumber ||
+    visionRegex?.vehicleNumber ||
+    "";
+
+  const driverName =
     readStringField(candidateObj, ["driver_name", "driverName", "captain_name"]) ||
-    regexFallback.driverName;
-  let vehicleType =
+    (visionObj ? readStringField(visionObj, ["driver_name", "driverName"]) : "") ||
+    regexFallback.driverName ||
+    visionRegex?.driverName ||
+    "";
+
+  const docVehicleType =
     readStringField(candidateObj, ["vehicle_type", "vehicleType", "service_or_vehicle_type", "car_model"]) ||
     regexFallback.vehicleType;
-  let pickupLocation =
+  const visionVehicleType = visionObj
+    ? readStringField(visionObj, ["vehicle_type", "vehicleType"]) ||
+      visionRegex?.vehicleType ||
+      ""
+    : "";
+  // Prefer whichever vehicleType is more descriptive (e.g. "White Maruti Dzire Sedan" over "Auto")
+  const vehicleType =
+    visionVehicleType.length >= docVehicleType.length
+      ? visionVehicleType || docVehicleType
+      : docVehicleType;
+
+  const docVehicleDesc = readStringField(candidateObj, [
+    "vehicle_description",
+    "vehicleDescription",
+    "description",
+  ]);
+  const visionVehicleDesc = visionObj
+    ? readStringField(visionObj, [
+        "vehicle_description",
+        "vehicleDescription",
+        "description",
+        "text",
+      ])
+    : "";
+  const vehicleDescription =
+    visionVehicleDesc.length >= docVehicleDesc.length
+      ? visionVehicleDesc || docVehicleDesc
+      : docVehicleDesc;
+
+  const pickupLocation =
     readStringField(candidateObj, ["pickup_location", "pickupLocation", "pickup"]) ||
+    (visionObj
+      ? readStringField(visionObj, ["pickup_location", "pickupLocation"])
+      : "") ||
     regexFallback.pickupLocation;
-  let dropLocation =
+
+  const dropLocation =
     readStringField(candidateObj, ["drop_location", "dropLocation", "destination"]) ||
+    (visionObj
+      ? readStringField(visionObj, ["drop_location", "dropLocation"])
+      : "") ||
     regexFallback.dropLocation;
 
-  // If Document AI missed the plate (common on tilted street photos of autos/cabs),
-  // run Sarvam Vision multimodal directly on the base64 image!
-  if (!vehicleNumber) {
-    const visionObj = await trySarvamVisionExtract({ base64, mime, apiKey });
-    if (visionObj) {
-      const visionRegex = extractRideFieldsFromText(JSON.stringify(visionObj));
-      vehicleNumber =
-        readStringField(visionObj, ["vehicle_number", "vehicleNumber", "plate"]) ||
-        visionRegex.vehicleNumber;
-      driverName =
-        driverName ||
-        readStringField(visionObj, ["driver_name", "driverName"]) ||
-        visionRegex.driverName;
-      vehicleType =
-        vehicleType ||
-        readStringField(visionObj, ["vehicle_type", "vehicleType"]) ||
-        visionRegex.vehicleType;
-      pickupLocation =
-        pickupLocation || readStringField(visionObj, ["pickup_location", "pickupLocation"]);
-      dropLocation =
-        dropLocation || readStringField(visionObj, ["drop_location", "dropLocation"]);
-    }
-  }
-
-  if (!docAiSucceeded && !vehicleNumber && !driverName && !vehicleType) {
+  if (!docAiSucceeded && !visionObj) {
     throw new Error("Sarvam Document AI could not read this image. Try a clearer photo.");
   }
 
@@ -870,6 +911,7 @@ export async function sarvamDocumentScan(params: {
     vehicleNumber: vehicleNumber || "Not clearly visible",
     driverName: driverName || "Not listed",
     vehicleType: vehicleType || "Cab / Auto",
+    ...(vehicleDescription ? { vehicleDescription } : {}),
     pickupLocation,
     dropLocation,
     rawSummary,

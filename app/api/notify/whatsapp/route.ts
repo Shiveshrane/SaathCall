@@ -82,7 +82,11 @@ function buildAlertParts(params: {
         params.rideInfo.vehicleType,
       ]
         .filter(Boolean)
-        .join(" • ")}`
+        .join(" • ")}${
+        params.rideInfo.vehicleDescription
+          ? `\nVehicle Visuals: ${params.rideInfo.vehicleDescription}`
+          : ""
+      }`
     : "";
   const prismLine = params.prism
     ? `\nSarvam Prism: Phrase ${Math.round(

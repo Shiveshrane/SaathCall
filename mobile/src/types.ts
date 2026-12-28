@@ -106,6 +106,7 @@ export interface ScannedRideInfo {
   vehicleNumber: string;
   driverName: string;
   vehicleType: string;
+  vehicleDescription?: string;
   pickupLocation: string;
   dropLocation: string;
   rawSummary?: string;

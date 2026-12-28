@@ -206,6 +206,11 @@ export default function RideScanModal({
                   </span>
                 )}
               </p>
+              {currentRide.vehicleDescription && (
+                <p className="text-[11px] leading-relaxed text-zinc-300">
+                  {currentRide.vehicleDescription}
+                </p>
+              )}
               {currentRide.driverName && currentRide.driverName !== "Not listed" && (
                 <p className="flex items-center gap-2 text-zinc-300">
                   <UserRound className="h-3.5 w-3.5 shrink-0 text-zinc-400" />

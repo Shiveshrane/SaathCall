@@ -587,8 +587,11 @@ export async function attachRideToActiveTrip(params: {
 }): Promise<void> {
   const details = [
     params.rideInfo.vehicleNumber,
-    params.rideInfo.driverName ? `Driver: ${params.rideInfo.driverName}` : null,
+    params.rideInfo.driverName && params.rideInfo.driverName !== "Not listed"
+      ? `Driver: ${params.rideInfo.driverName}`
+      : null,
     params.rideInfo.vehicleType || null,
+    params.rideInfo.vehicleDescription || null,
   ]
     .filter(Boolean)
     .join(" • ");

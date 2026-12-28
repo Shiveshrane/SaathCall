@@ -11,7 +11,9 @@ function buildMockRideScan(): ScannedRideInfo {
   return {
     vehicleNumber: "MH 01 DR 4829",
     driverName: "Suresh Yadav",
-    vehicleType: "Uber Go • White Maruti Dzire",
+    vehicleType: "Uber Go • White Maruti Dzire Sedan",
+    vehicleDescription:
+      "White Maruti Suzuki Dzire sedan with yellow commercial license plate and Uber Go booking details.",
     pickupLocation: "G Block, Bandra Kurla Complex",
     dropLocation: "16th Road, Bandra West, Mumbai",
     source: "mock",

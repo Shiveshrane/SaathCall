@@ -250,6 +250,11 @@ export default function RideScanModal({
                 {currentRide.vehicleNumber}
                 {currentRide.vehicleType ? ` • ${currentRide.vehicleType}` : ""}
               </Text>
+              {currentRide.vehicleDescription ? (
+                <Text style={styles.detailText}>
+                  {currentRide.vehicleDescription}
+                </Text>
+              ) : null}
               {currentRide.driverName &&
                 currentRide.driverName !== "Not listed" && (
                   <Text style={styles.detailText}>
