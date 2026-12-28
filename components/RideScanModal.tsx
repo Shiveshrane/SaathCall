@@ -80,29 +80,34 @@ export default function RideScanModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-3 backdrop-blur-sm sm:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#030407]/82 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="Scan Ride or Plate"
+      onClick={onClose}
     >
-      <div className="w-full max-w-md rounded-3xl border border-[#F4EEE3]/[0.08] bg-[#0d1017] p-5 text-[#F4EEE3] shadow-2xl">
+      <div
+        className="w-full max-w-[460px] rounded-t-[32px] border border-b-0 border-[#F4EEE3]/15 bg-[#151311] px-5 pb-9 pt-3 text-[#F4EEE3] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#F4EEE3]/20" />
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="flex items-center gap-1.5">
-              <Car className="h-4 w-4 text-[#A9BED1]" />
-              <h2 className="text-base font-semibold text-white">
+            <div className="flex items-center gap-2">
+              <Car className="h-[18px] w-[18px] text-[#E9A23B]" />
+              <h2 className="text-[18px] font-bold tracking-tight text-[#F4EEE3]">
                 Scan Ride / Auto Plate
               </h2>
             </div>
-            <p className="mt-0.5 text-[11px] text-[#ABA396]">
-              Powered by <span className="text-[#A9BED1]">Sarvam Document AI</span> — zero typing.
+            <p className="mt-1 text-[12px] leading-[17px] text-[#ABA396]">
+              Powered by <span className="text-[#E9A23B]">Sarvam Document AI + Vision</span> — zero typing.
               Image is discarded immediately after extraction.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1E1B18] text-[#ABA396] hover:bg-[#2A2622] hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F4EEE3]/[0.075] text-[#ABA396] hover:text-[#F4EEE3]"
             aria-label="Close"
           >
             <X className="h-4 w-4" />

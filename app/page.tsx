@@ -490,16 +490,6 @@ export default function RiderHomePage() {
               </div>
 
               <div className="mt-1 flex items-center gap-2">
-                <a
-                  href={`/family/${sosState.activeSessionCode || config.circleCode}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title="Open Family Live Map"
-                  className="inline-flex h-[42px] items-center gap-1.5 rounded-full border border-[#F4EEE3]/10 bg-[#F4EEE3]/[0.075] px-3.5 text-[12px] font-medium text-[#F4EEE3] transition hover:border-[#E9A23B]/40 hover:text-[#E9A23B]"
-                >
-                  <span>Map</span>
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
                 <button
                   type="button"
                   onClick={() => setActiveTab("fake-apps")}
@@ -879,7 +869,7 @@ export default function RiderHomePage() {
 
                 <div className="ml-[58px] h-px bg-[#F4EEE3]/[0.08]" />
 
-                {/* Decoy Crash Preview */}
+                {/* Decoy Home Screen Icon */}
                 <button
                   type="button"
                   onClick={() => setScreenMode("DECOY_CRASH")}
@@ -890,36 +880,35 @@ export default function RiderHomePage() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="text-[14.5px] font-medium text-[#F4EEE3]">
-                      Preview Decoy Crash Icon
+                      Decoy Home Screen Icon
                     </p>
                     <p className="text-[12px] text-[#6F685E]">
-                      {shortcutMeta.shortName} → Send Diagnostic → random caller
+                      Calculator / Journal → Send Diagnostic → random caller
                     </p>
                   </div>
                   <ChevronRight className="h-4 w-4 text-[#6F685E]" />
                 </button>
-
-                <div className="ml-[58px] h-px bg-[#F4EEE3]/[0.08]" />
-
-                {/* Outside-App PWA Shortcut */}
-                <Link
-                  href={shortcutMeta.routePath}
-                  className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition hover:bg-[#F4EEE3]/[0.03]"
-                >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[#A9BED1]/[0.14] text-[#A9BED1]">
-                    <ExternalLink className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[14.5px] font-medium text-[#F4EEE3]">
-                      Install {shortcutMeta.appName} Shortcut
-                    </p>
-                    <p className="text-[12px] text-[#6F685E]">
-                      Separate home-screen app icon
-                    </p>
-                  </div>
-                  <ChevronRight className="h-4 w-4 text-[#6F685E]" />
-                </Link>
               </div>
+            </div>
+
+            {/* Subtle footer links for web demo judges (keeps Home clean like mobile) */}
+            <div className="flex items-center justify-center gap-4 pt-1 text-[12px] text-[#6F685E]">
+              <a
+                href={`/family/${sosState.activeSessionCode || config.circleCode}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 transition hover:text-[#E9A23B]"
+              >
+                <span>Open Family Map</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
+              <span>·</span>
+              <Link
+                href={shortcutMeta.routePath}
+                className="transition hover:text-[#E9A23B]"
+              >
+                Standalone {shortcutMeta.shortName} Route
+              </Link>
             </div>
 
             {/* Judge-Friendly Collapsible Demo Simulator & GPS Test */}
@@ -952,50 +941,28 @@ export default function RiderHomePage() {
           </>
         )}
 
-        {/* TAB 2: VAULT (FAMILY CONTACTS, PROFILE & CATCHPHRASES) */}
+        {/* TAB 2: VAULT (matches mobile FamilyTab.tsx 1:1) */}
         {activeTab === "family" && (
-          <div className="space-y-4">
-            <header className="flex items-center justify-between">
-              <div>
-                <h1 className="font-display text-[32px] leading-tight tracking-tight text-[#F4EEE3]">
-                  Safety Vault
-                </h1>
-                <p className="mt-0.5 text-[12px] text-[#6F685E]">
-                  Stored locally in your browser · Never uploaded
-                </p>
-              </div>
-            </header>
-            <FamilyCircleManager
-              config={config}
-              onChange={handleConfigChange}
-              onSave={handleSaveConfig}
-              isSaving={isSaving}
-              saveState={saveState}
-              localDbBackend={localDbBackend}
-              saveMessage={saveMessage}
-            />
-          </div>
+          <FamilyCircleManager
+            config={config}
+            onChange={handleConfigChange}
+            onSave={handleSaveConfig}
+            isSaving={isSaving}
+            saveState={saveState}
+            localDbBackend={localDbBackend}
+            saveMessage={saveMessage}
+          />
         )}
 
-        {/* TAB 3: CALLERS (CUSTOM PERSONAS) */}
+        {/* TAB 3: CALLERS (matches mobile PersonasTab.tsx 1:1) */}
         {activeTab === "personas" && (
-          <div className="space-y-4">
-            <header>
-              <h1 className="font-display text-[32px] leading-tight tracking-tight text-[#F4EEE3]">
-                Callers
-              </h1>
-              <p className="mt-0.5 text-[12px] text-[#6F685E]">
-                Tap any caller to customize voice, language &amp; script
-              </p>
-            </header>
-            <PersonaManager
-              config={config}
-              onChange={handleConfigChange}
-              onSave={handleSaveConfig}
-              onTestCall={triggerCallNow}
-              isSaving={isSaving}
-            />
-          </div>
+          <PersonaManager
+            config={config}
+            onChange={handleConfigChange}
+            onSave={handleSaveConfig}
+            onTestCall={triggerCallNow}
+            isSaving={isSaving}
+          />
         )}
 
         {/* TAB 4: DECOY SHORTCUT BUILDER (opened from header grid icon) */}

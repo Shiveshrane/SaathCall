@@ -264,17 +264,22 @@ export default function IncidentReportModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-3 backdrop-blur-sm sm:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#030407]/82 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="Voice Incident Log"
+      onClick={onClose}
     >
-      <div className="flex max-h-[88dvh] w-full max-w-md flex-col rounded-3xl border border-[#F4EEE3]/[0.08] bg-[#0d1017] p-5 text-[#F4EEE3] shadow-2xl">
+      <div
+        className="flex max-h-[88dvh] w-full max-w-[460px] flex-col rounded-t-[32px] border border-b-0 border-[#F4EEE3]/15 bg-[#151311] px-5 pb-9 pt-3 text-[#F4EEE3] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#F4EEE3]/20" />
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="flex items-center gap-1.5">
-              <FileText className="h-4 w-4 text-[#E9A23B]" />
-              <h2 className="text-base font-semibold text-white">
+            <div className="flex items-center gap-2">
+              <FileText className="h-[18px] w-[18px] text-[#E9A23B]" />
+              <h2 className="text-[18px] font-bold tracking-tight text-[#F4EEE3]">
                 Voice Incident Log
               </h2>
             </div>
