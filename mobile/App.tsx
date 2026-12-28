@@ -9,6 +9,8 @@ import {
   View,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import IncidentReportModal from "./src/components/IncidentReportModal";
+import RideScanModal from "./src/components/RideScanModal";
 import SafeEndPinModal from "./src/components/SafeEndPinModal";
 import { createDefaultMobileConfig } from "./src/constants/defaults";
 import ActiveCallScreen from "./src/screens/ActiveCallScreen";
@@ -18,6 +20,7 @@ import HomeTab from "./src/screens/HomeTab";
 import IncomingCallScreen from "./src/screens/IncomingCallScreen";
 import PersonasTab from "./src/screens/PersonasTab";
 import {
+  attachRideToActiveTrip,
   generateOneTimeTripCode,
   reportPrismTurn,
   startTripTracking,
@@ -30,6 +33,7 @@ import type {
   MainTab,
   MobileAppConfig,
   PersonaConfig,
+  ScannedRideInfo,
   TelemetryPoint,
   TurnAnalysisPayload,
 } from "./src/types";
@@ -53,9 +57,17 @@ export default function App() {
   const [armedHint, setArmedHint] = useState<string | null>(null);
   const [pinModalOpen, setPinModalOpen] = useState(false);
 
+  // Ephemeral Document AI ride scan (cleared on Safe-End) + Dictate modal
+  const [scannedRide, setScannedRide] = useState<ScannedRideInfo | null>(null);
+  const [rideScanOpen, setRideScanOpen] = useState(false);
+  const [incidentModalOpen, setIncidentModalOpen] = useState(false);
+  const [postSafeOffer, setPostSafeOffer] = useState(false);
+
   const ringTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastLocRef = useRef<TelemetryPoint | null>(null);
   const activeTripRef = useRef<string | null>(null);
+  const scannedRideRef = useRef<ScannedRideInfo | null>(null);
+  scannedRideRef.current = scannedRide;
   const configRef = useRef(config);
   configRef.current = config;
 
@@ -114,6 +126,7 @@ export default function App() {
       triggerReason: reason,
       contacts: cfg.contacts,
       mockMode: cfg.mockMode,
+      rideInfo: scannedRideRef.current,
       onUpdate: (pt) => {
         lastLocRef.current = pt;
       },
@@ -123,6 +136,8 @@ export default function App() {
         setActiveTripCode(null);
         setIsCovertSosLive(false);
         setIsPrismEscalated(false);
+        setScannedRide(null);
+        setPostSafeOffer(true);
         setGpsStatus("Confirmed safe by family — GPS stopped.");
       },
     });
@@ -156,6 +171,8 @@ export default function App() {
     setActiveTripCode(null);
     setIsCovertSosLive(false);
     setIsPrismEscalated(false);
+    setScannedRide(null);
+    setPostSafeOffer(true);
     setGpsStatus(null);
     void stopTripTracking({ tripCode: code });
   };
@@ -248,12 +265,17 @@ export default function App() {
                 activeTripCode={activeTripCode}
                 gpsStatus={gpsStatus}
                 armedHint={armedHint}
+                scannedRide={scannedRide}
+                postSafeOffer={postSafeOffer}
                 onUpdateConfig={patchConfig}
                 onCallNow={handleCallNow}
                 onRingRandom={handleRingRandom}
                 onCancelArm={clearRingTimer}
                 onOpenCalculator={() => setScreen("CALCULATOR")}
                 onOpenSafeEndPin={() => setPinModalOpen(true)}
+                onOpenRideScan={() => setRideScanOpen(true)}
+                onOpenIncidentLog={() => setIncidentModalOpen(true)}
+                onDismissPostSafeOffer={() => setPostSafeOffer(false)}
               />
             )}
             {activeTab === "family" && (
@@ -301,6 +323,30 @@ export default function App() {
         expectedPin={config.safeEndPin}
         onConfirmSafe={handleConfirmSafeEnd}
         onClose={() => setPinModalOpen(false)}
+      />
+
+      <RideScanModal
+        visible={rideScanOpen}
+        mockMode={config.mockMode}
+        language={config.preferredLanguage}
+        currentRide={scannedRide}
+        onAttachRide={(ride) => {
+          setScannedRide(ride);
+          if (ride && activeTripRef.current) {
+            void attachRideToActiveTrip({
+              tripCode: activeTripRef.current,
+              rideInfo: ride,
+            });
+          }
+        }}
+        onClose={() => setRideScanOpen(false)}
+      />
+
+      <IncidentReportModal
+        visible={incidentModalOpen}
+        mockMode={config.mockMode}
+        language={config.preferredLanguage}
+        onClose={() => setIncidentModalOpen(false)}
       />
     </SafeAreaProvider>
   );

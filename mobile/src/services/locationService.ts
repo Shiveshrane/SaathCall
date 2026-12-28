@@ -9,6 +9,7 @@ import {
 import type {
   AnomalyType,
   FamilyContact,
+  ScannedRideInfo,
   TelemetryPoint,
   TurnAnalysisPayload,
 } from "../types";
@@ -234,6 +235,7 @@ export async function dispatchTelegramAlert(params: {
   mockMode: boolean;
   urgency?: "NORMAL" | "HIGH";
   prism?: TurnAnalysisPayload["prism"] | null;
+  rideInfo?: ScannedRideInfo | null;
   isTest?: boolean;
 }): Promise<{ ok: boolean; mode: string; dispatchedCount: number; error?: string }> {
   try {
@@ -248,6 +250,7 @@ export async function dispatchTelegramAlert(params: {
         contacts: params.contacts,
         urgency: params.urgency || "NORMAL",
         prism: params.prism || null,
+        rideInfo: params.rideInfo || null,
         mockMode: params.mockMode,
         isTest: Boolean(params.isTest),
         appUrl: API_BASE_URL,
@@ -281,6 +284,7 @@ export async function startTripTracking(params: {
   triggerReason: string;
   contacts: FamilyContact[];
   mockMode: boolean;
+  rideInfo?: ScannedRideInfo | null;
   onUpdate: (point: TelemetryPoint) => void;
   onRemoteSafeEnd: () => void;
   onStatus: (status: string) => void;
@@ -298,6 +302,17 @@ export async function startTripTracking(params: {
     startedAt: new Date().toISOString(),
   });
 
+  const scanned = params.rideInfo ?? null;
+  const cabLabel = scanned
+    ? [
+        scanned.vehicleNumber,
+        scanned.driverName !== "Not listed" ? scanned.driverName : "",
+        scanned.vehicleType,
+      ]
+        .filter(Boolean)
+        .join(" • ")
+    : "";
+
   // 1. Register fresh one-time session immediately
   void postStream({
     circleCode: params.tripCode,
@@ -306,8 +321,8 @@ export async function startTripTracking(params: {
     activePersona: params.activePersona,
     riderSnapshot: {
       riderName: params.riderName,
-      cabDetails: "",
-      destination: "",
+      cabDetails: cabLabel,
+      destination: scanned?.dropLocation || "",
     },
   });
 
@@ -325,6 +340,7 @@ export async function startTripTracking(params: {
         location: null,
         contacts: params.contacts,
         mockMode: params.mockMode,
+        rideInfo: scanned,
       });
     }
     return;
@@ -341,6 +357,7 @@ export async function startTripTracking(params: {
         location: null,
         contacts: params.contacts,
         mockMode: params.mockMode,
+        rideInfo: scanned,
       });
     }
   }, 5000);
@@ -423,6 +440,7 @@ export async function startTripTracking(params: {
             location: point,
             contacts: params.contacts,
             mockMode: params.mockMode,
+            rideInfo: scanned,
           });
         }
 
@@ -561,6 +579,31 @@ export async function reportPrismTurn(params: {
       },
     });
   }
+}
+
+export async function attachRideToActiveTrip(params: {
+  tripCode: string;
+  rideInfo: ScannedRideInfo;
+}): Promise<void> {
+  const details = [
+    params.rideInfo.vehicleNumber,
+    params.rideInfo.driverName ? `Driver: ${params.rideInfo.driverName}` : null,
+    params.rideInfo.vehicleType || null,
+  ]
+    .filter(Boolean)
+    .join(" • ");
+
+  await postStream({
+    circleCode: params.tripCode,
+    action: "APPEND_EVENT",
+    rideInfo: params.rideInfo,
+    event: {
+      type: "STATUS",
+      title: "Vehicle Details Scanned (Document AI)",
+      detail: details || "Ride screenshot scanned",
+      timestamp: new Date().toISOString(),
+    },
+  });
 }
 
 export async function sendTestTelegramAlert(params: {

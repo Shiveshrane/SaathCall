@@ -10,9 +10,11 @@
     "backgroundColor": "#0a0a0f",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.saathcall.app",
+      "bundleIdentifier": "com.shiveshrane.saathcall",
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "SaathCall uses the microphone for live decoy voice calls.",
+        "NSMicrophoneUsageDescription": "SaathCall uses the microphone for live decoy voice calls and voice incident notes.",
+        "NSCameraUsageDescription": "SaathCall uses the camera to scan auto/cab license plates with Sarvam Document AI. Photos are discarded immediately.",
+        "NSPhotoLibraryUsageDescription": "SaathCall lets you pick a ride booking screenshot to extract cab and driver details automatically.",
         "NSLocationWhenInUseUsageDescription": "SaathCall shares your live location with trusted family via a one-time link when a safety call is active.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "SaathCall keeps sharing your live location during an active safety trip even when your screen is locked.",
         "UIBackgroundModes": ["location", "audio"]
@@ -29,6 +31,7 @@
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "RECORD_AUDIO",
+        "CAMERA",
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
         "ACCESS_BACKGROUND_LOCATION",
@@ -52,6 +55,13 @@
         "expo-audio",
         {
           "microphonePermission": "Allow SaathCall to use the microphone for live decoy voice calls."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow SaathCall to scan cab or auto license plates.",
+          "photosPermission": "Allow SaathCall to pick a ride booking screenshot."
         }
       ]
     ],

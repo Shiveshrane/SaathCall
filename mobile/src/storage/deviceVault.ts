@@ -5,7 +5,12 @@ import {
   DEFAULT_PERSONAS,
   createDefaultMobileConfig,
 } from "../constants/defaults";
-import type { FamilyContact, MobileAppConfig, PersonaConfig } from "../types";
+import type {
+  FamilyContact,
+  MobileAppConfig,
+  PersonaConfig,
+  VoiceIncidentReport,
+} from "../types";
 
 const DB_NAME = "saathcall_mobile.db";
 const SECURE_PIN_KEY = "saathcall_safe_end_pin";
@@ -28,6 +33,10 @@ function getDb(): SQLite.SQLiteDatabase {
         json TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS personas (
+        id TEXT PRIMARY KEY,
+        json TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS incidents (
         id TEXT PRIMARY KEY,
         json TEXT NOT NULL
       );
@@ -283,4 +292,48 @@ export function loadActiveTripState(): PersistedActiveTrip | null {
   } catch {
     return null;
   }
+}
+
+export function loadIncidentReports(): VoiceIncidentReport[] {
+  try {
+    const db = getDb();
+    const rows = db.getAllSync<{ json: string }>("SELECT json FROM incidents");
+    return rows
+      .map((r) => {
+        try {
+          return JSON.parse(r.json) as VoiceIncidentReport;
+        } catch {
+          return null;
+        }
+      })
+      .filter((r): r is VoiceIncidentReport => r !== null)
+      .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+  } catch {
+    return [];
+  }
+}
+
+export function saveIncidentReport(
+  report: VoiceIncidentReport,
+): VoiceIncidentReport[] {
+  try {
+    const db = getDb();
+    db.runSync("INSERT OR REPLACE INTO incidents (id, json) VALUES (?, ?)", [
+      report.id,
+      JSON.stringify(report),
+    ]);
+  } catch {
+    // ignore
+  }
+  return loadIncidentReports();
+}
+
+export function deleteIncidentReport(id: string): VoiceIncidentReport[] {
+  try {
+    const db = getDb();
+    db.runSync("DELETE FROM incidents WHERE id = ?", [id]);
+  } catch {
+    // ignore
+  }
+  return loadIncidentReports();
 }

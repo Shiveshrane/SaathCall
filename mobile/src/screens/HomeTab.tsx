@@ -14,6 +14,7 @@ import type {
   CallSafetyMode,
   MobileAppConfig,
   PersonaConfig,
+  ScannedRideInfo,
 } from "../types";
 
 interface HomeTabProps {
@@ -23,12 +24,17 @@ interface HomeTabProps {
   activeTripCode: string | null;
   gpsStatus: string | null;
   armedHint: string | null;
+  scannedRide: ScannedRideInfo | null;
+  postSafeOffer: boolean;
   onUpdateConfig: (patch: Partial<MobileAppConfig>) => void;
   onCallNow: (persona: PersonaConfig) => void;
   onRingRandom: (persona: PersonaConfig) => void;
   onCancelArm: () => void;
   onOpenCalculator: () => void;
   onOpenSafeEndPin: () => void;
+  onOpenRideScan: () => void;
+  onOpenIncidentLog: () => void;
+  onDismissPostSafeOffer: () => void;
 }
 
 export default function HomeTab({
@@ -38,12 +44,17 @@ export default function HomeTab({
   activeTripCode,
   gpsStatus,
   armedHint,
+  scannedRide,
+  postSafeOffer,
   onUpdateConfig,
   onCallNow,
   onRingRandom,
   onCancelArm,
   onOpenCalculator,
   onOpenSafeEndPin,
+  onOpenRideScan,
+  onOpenIncidentLog,
+  onDismissPostSafeOffer,
 }: HomeTabProps) {
   const isBailout = config.callMode === "bailout";
 
@@ -110,6 +121,40 @@ export default function HomeTab({
             </TouchableOpacity>
             <TouchableOpacity style={styles.mapBtn} onPress={openMap}>
               <Text style={styles.mapBtnText}>Map ↗</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
+      {/* Post-Safe-End Voice Incident Offer */}
+      {postSafeOffer && !isCovertSosLive && (
+        <View style={styles.postSafeBanner}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.postSafeTitle}>
+              Glad you&apos;re safe. Log what happened?
+            </Text>
+            <Text style={styles.postSafeSub}>
+              Voice Incident Log (Sarvam Dictate) saves privately on this phone.
+            </Text>
+          </View>
+          <View style={styles.postSafeBtns}>
+            <TouchableOpacity
+              style={styles.postSafeLogBtn}
+              onPress={() => {
+                onDismissPostSafeOffer();
+                onOpenIncidentLog();
+              }}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="mic" size={13} color="#fff" />
+              <Text style={styles.postSafeLogText}>Log</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.postSafeDismissBtn}
+              onPress={onDismissPostSafeOffer}
+              hitSlop={8}
+            >
+              <Ionicons name="close" size={16} color="#a1a1aa" />
             </TouchableOpacity>
           </View>
         </View>
@@ -198,6 +243,55 @@ export default function HomeTab({
           trackColor={{ false: "#059669", true: "#d97706" }}
           thumbColor="#ffffff"
         />
+      </View>
+
+      {/* Sarvam Document AI + Dictate Quick Tools */}
+      <View style={styles.toolsRow}>
+        <TouchableOpacity
+          style={[
+            styles.toolCard,
+            scannedRide ? styles.toolCardAttached : null,
+          ]}
+          onPress={onOpenRideScan}
+          activeOpacity={0.8}
+        >
+          <View style={styles.toolTop}>
+            <View style={[styles.toolIconBox, { backgroundColor: "rgba(56,189,248,0.14)" }]}>
+              <Ionicons name="camera-outline" size={16} color="#38bdf8" />
+            </View>
+            {scannedRide ? (
+              <View style={styles.attachedBadge}>
+                <Text style={styles.attachedBadgeText}>Attached</Text>
+              </View>
+            ) : null}
+          </View>
+          <Text style={styles.toolTitle} numberOfLines={1}>
+            {scannedRide ? scannedRide.vehicleNumber : "Scan Ride / Plate"}
+          </Text>
+          <Text style={styles.toolSub} numberOfLines={1}>
+            {scannedRide
+              ? scannedRide.driverName || scannedRide.vehicleType || "Ready for trip"
+              : "Document AI • 0 typing"}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.toolCard}
+          onPress={onOpenIncidentLog}
+          activeOpacity={0.8}
+        >
+          <View style={styles.toolTop}>
+            <View style={[styles.toolIconBox, { backgroundColor: "rgba(167,139,250,0.14)" }]}>
+              <Ionicons name="document-text-outline" size={16} color="#a78bfa" />
+            </View>
+          </View>
+          <Text style={styles.toolTitle} numberOfLines={1}>
+            Voice Incident Log
+          </Text>
+          <Text style={styles.toolSub} numberOfLines={1}>
+            Sarvam Dictate • On-device
+          </Text>
+        </TouchableOpacity>
       </View>
 
       {/* Disguise Stealth Launcher */}
@@ -600,5 +694,98 @@ const styles = StyleSheet.create({
     color: "#d4d4d8",
     fontSize: 11,
     fontWeight: "500",
+  },
+  postSafeBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "rgba(109,40,217,0.16)",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "rgba(167,139,250,0.35)",
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+  },
+  postSafeTitle: {
+    color: "#ede9fe",
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
+  postSafeSub: {
+    color: "#c4b5fd",
+    fontSize: 10.5,
+    marginTop: 2,
+  },
+  postSafeBtns: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  postSafeLogBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#7c3aed",
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  postSafeLogText: {
+    color: "#fff",
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  postSafeDismissBtn: {
+    padding: 4,
+  },
+  toolsRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  toolCard: {
+    flex: 1,
+    backgroundColor: "#11131a",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#27272a",
+    padding: 12,
+    gap: 4,
+  },
+  toolCardAttached: {
+    borderColor: "rgba(16,185,129,0.55)",
+    backgroundColor: "rgba(6,78,59,0.18)",
+  },
+  toolTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 4,
+  },
+  toolIconBox: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  attachedBadge: {
+    backgroundColor: "rgba(16,185,129,0.2)",
+    borderRadius: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  attachedBadgeText: {
+    color: "#6ee7b7",
+    fontSize: 9.5,
+    fontWeight: "700",
+  },
+  toolTitle: {
+    color: "#f4f4f5",
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
+  toolSub: {
+    color: "#71717a",
+    fontSize: 10,
   },
 });
