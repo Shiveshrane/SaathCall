@@ -1,21 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AppWindow,
-  Camera,
-  Clock3,
+  Calculator,
+  Check,
+  CheckCircle2,
+  ChevronRight,
+  Circle,
   ExternalLink,
-  EyeOff,
-  FileText,
-  Home,
-  Lock,
-  PhoneCall,
-  ShieldCheck,
+  Heart,
+  LayoutGrid,
+  Mic,
+  Phone,
+  ScanLine,
+  Shield,
   Sparkles,
-  UserRound,
+  Timer,
   Users,
+  X,
 } from "lucide-react";
 import DemoSimulatorDrawer from "@/components/DemoSimulatorDrawer";
 import DisguiseCoverScreen from "@/components/DisguiseCoverScreen";
@@ -54,6 +57,50 @@ import type {
 } from "@/lib/types";
 
 type MainTab = "home" | "family" | "personas" | "fake-apps";
+type CallMode = "safety" | "bailout";
+
+const RING_OPTIONS: Array<{ label: string; sec?: number }> = [
+  { label: "10 sec", sec: 10 },
+  { label: "30 sec", sec: 30 },
+  { label: "1 min", sec: 60 },
+  { label: "Surprise", sec: undefined },
+];
+
+const LEGACY_BG_HEX: Record<string, string> = {
+  "bg-slate-700": "#7A5C3E",
+  "bg-zinc-700": "#5E6B52",
+  "bg-stone-700": "#8A4F3D",
+  "bg-emerald-800": "#8C6A2F",
+  "bg-sky-800": "#4F5D6B",
+  "bg-indigo-800": "#6B5876",
+};
+
+function resolveAvatarColor(avatarBg: string): string {
+  if (!avatarBg) return "#7A5C3E";
+  if (avatarBg.startsWith("#")) return avatarBg;
+  const hexMatch = avatarBg.match(/bg-\[(#[0-9a-fA-F]{6})\]/);
+  if (hexMatch) return hexMatch[1];
+  return LEGACY_BG_HEX[avatarBg] || "#7A5C3E";
+}
+
+function initialsOf(name: string): string {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((s) => s[0]?.toUpperCase() || "")
+      .join("") || "?"
+  );
+}
+
+function greetingFor(date: Date): string {
+  const h = date.getHours();
+  if (h < 5) return "Late night";
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
+}
 
 export default function RiderHomePage() {
   const [config, setConfig] = useState<RiderCircleConfig>(() =>
@@ -62,11 +109,13 @@ export default function RiderHomePage() {
   const [hydrated, setHydrated] = useState(false);
   const [activeTab, setActiveTab] = useState<MainTab>("home");
   const [screenMode, setScreenMode] = useState<AppScreenMode>("IDLE_SETUP");
+  const [callMode, setCallMode] = useState<CallMode>("safety");
   const [activePersonaId, setActivePersonaId] = useState<PersonaId>("papa");
 
   const [isSaving, setIsSaving] = useState(false);
   const [saveState, setSaveState] = useState<"saved" | "unsaved">("saved");
-  const [localDbBackend, setLocalDbBackend] = useState<LocalDbBackend>("indexeddb");
+  const [localDbBackend, setLocalDbBackend] =
+    useState<LocalDbBackend>("indexeddb");
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
   const [armedHint, setArmedHint] = useState<string | null>(null);
@@ -76,8 +125,11 @@ export default function RiderHomePage() {
   const [rideScanOpen, setRideScanOpen] = useState(false);
   const [incidentModalOpen, setIncidentModalOpen] = useState(false);
   const [postSafeOffer, setPostSafeOffer] = useState(false);
+  const [sendingDiagnostic, setSendingDiagnostic] = useState(false);
 
   const ringTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastRandomPersonaRef = useRef<string | null>(null);
+  const forceSafetyNextCallRef = useRef(false);
   const configRef = useRef<RiderCircleConfig>(config);
   configRef.current = config;
 
@@ -116,8 +168,21 @@ export default function RiderHomePage() {
     let cancelled = false;
     loadLocalCircleConfig().then(({ config: loaded, backend }) => {
       if (cancelled) return;
-      setConfig(loaded);
-      setActivePersonaId(loaded.personas[0]?.id ?? "papa");
+      // Ensure Boss & Roommate bailout presets exist alongside family personas
+      const hasBailout = loaded.personas.some((p) => p.isBailoutPreset);
+      const mergedPersonas = hasBailout
+        ? loaded.personas
+        : [
+            ...loaded.personas,
+            ...DEFAULT_PERSONAS.filter(
+              (d) =>
+                d.isBailoutPreset &&
+                !loaded.personas.some((p) => p.id === d.id),
+            ),
+          ];
+      const nextConfig = { ...loaded, personas: mergedPersonas };
+      setConfig(nextConfig);
+      setActivePersonaId(nextConfig.personas[0]?.id ?? "papa");
       setLocalDbBackend(backend);
       setSaveState("saved");
       setSaveMessage(
@@ -137,6 +202,24 @@ export default function RiderHomePage() {
       if (ringTimerRef.current) clearTimeout(ringTimerRef.current);
     };
   }, []);
+
+  const isBailout = callMode === "bailout";
+
+  const orderedPersonas = useMemo(
+    () =>
+      [...config.personas].sort((a, b) => {
+        const aMatch = Boolean(a.isBailoutPreset) === isBailout ? 0 : 1;
+        const bMatch = Boolean(b.isBailoutPreset) === isBailout ? 0 : 1;
+        return aMatch - bMatch;
+      }),
+    [config.personas, isBailout],
+  );
+
+  useEffect(() => {
+    if (orderedPersonas[0]?.id) {
+      setActivePersonaId(orderedPersonas[0].id);
+    }
+  }, [isBailout]);
 
   const handleSaveConfig = async (next: RiderCircleConfig) => {
     setIsSaving(true);
@@ -173,30 +256,76 @@ export default function RiderHomePage() {
     config.personas[0] ??
     DEFAULT_PERSONAS[0];
 
+  const pickRandomSafetyPersona = (): PersonaConfig => {
+    const all = configRef.current.personas;
+    const safetyPool = all.filter((p) => !p.isBailoutPreset);
+    const pool = safetyPool.length > 0 ? safetyPool : all;
+    const withoutPrev =
+      pool.length > 1
+        ? pool.filter((p) => p.id !== lastRandomPersonaRef.current)
+        : pool;
+    const chosen =
+      withoutPrev[Math.floor(Math.random() * withoutPrev.length)] ?? pool[0];
+    lastRandomPersonaRef.current = chosen.id;
+    return chosen;
+  };
+
   const triggerCallNow = (personaId: PersonaId) => {
     clearRingTimer();
     primeCallStartOnGesture(configRef.current.mockMode);
     setActivePersonaId(personaId);
     setScreenMode("ACTIVE_DECOY_CALL");
-    void activateLiveGpsSos("Decoy call started — live GPS active");
+    if (callMode === "safety") {
+      void activateLiveGpsSos("Decoy call started — live GPS active");
+    }
   };
 
-  const armRandomIncomingCall = (personaId: PersonaId) => {
+  const armScheduledCall = (personaId: PersonaId, delaySec?: number) => {
     clearRingTimer();
     setActivePersonaId(personaId);
     const p = getPersonaById(personaId);
-    const delayMs = 1000 + Math.floor(Math.random() * 9000);
-    setArmedHint(`Incoming call from ${p.displayName} armed (1–10s)`);
+    const delayMs =
+      typeof delaySec === "number"
+        ? delaySec * 1000
+        : 1000 + Math.floor(Math.random() * 9000);
+    setArmedHint(
+      typeof delaySec === "number"
+        ? `${p.displayName} will call in ${
+            delaySec >= 60 ? `${Math.round(delaySec / 60)} min` : `${delaySec} sec`
+          }`
+        : `${p.displayName} will call any moment`,
+    );
     ringTimerRef.current = setTimeout(() => {
+      ringTimerRef.current = null;
       setArmedHint(null);
       setScreenMode("INCOMING_DECOY_RING");
     }, delayMs);
   };
 
+  const handleDecoySendDiagnostic = () => {
+    if (sendingDiagnostic) return;
+    setSendingDiagnostic(true);
+    setTimeout(() => {
+      setSendingDiagnostic(false);
+      clearRingTimer();
+      setScreenMode("IDLE_SETUP");
+      setActiveTab("home");
+      const delayMs = 3000 + Math.floor(Math.random() * 7000);
+      setArmedHint("Call incoming in a moment");
+      ringTimerRef.current = setTimeout(() => {
+        ringTimerRef.current = null;
+        setArmedHint(null);
+        const randomPersona = pickRandomSafetyPersona();
+        forceSafetyNextCallRef.current = true;
+        setCallMode("safety");
+        setActivePersonaId(randomPersona.id);
+        setScreenMode("INCOMING_DECOY_RING");
+      }, delayMs);
+    }, 650);
+  };
+
   const handleStandbyTrigger = (reason?: string) => {
-    void activateLiveGpsSos(
-      reason ?? "Standby Ride Guard covert trigger",
-    );
+    void activateLiveGpsSos(reason ?? "Standby Ride Guard covert trigger");
     if (configRef.current.standbyAutoRing) {
       setScreenMode("INCOMING_DECOY_RING");
     }
@@ -204,7 +333,63 @@ export default function RiderHomePage() {
 
   const activePersona = getPersonaById(activePersonaId);
   const shortcutMeta = DISGUISE_APPS[config.disguiseShortcut.appId];
-  const shortcutPersona = getPersonaById(config.disguiseShortcut.defaultPersonaId);
+
+  // Setup readiness checklist (identical to native mobile)
+  const linkedCount = config.contacts.filter((c) =>
+    Boolean(c.telegramChatId?.trim()),
+  ).length;
+  const setupTasks = [
+    { done: linkedCount > 0, label: "Link a family member on Telegram" },
+    { done: config.safeEndPin.trim() !== "2580", label: "Set your own Safe-End PIN" },
+    { done: config.catchphrases.length >= 2, label: "Add at least 2 secret catchphrases" },
+  ];
+  const remaining = setupTasks.filter((t) => !t.done);
+  const firstName = config.riderName.trim().split(/\s+/)[0] || "there";
+  const statusLine =
+    remaining.length === 0
+      ? `Protected · ${linkedCount} on Telegram`
+      : `${remaining.length} setup step${remaining.length > 1 ? "s" : ""} left`;
+
+  if (screenMode === "DECOY_CRASH") {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-black px-8">
+        <div className="w-full max-w-[300px] overflow-hidden rounded-2xl border border-white/10 bg-[#1C1C1E] pt-5 text-center shadow-2xl">
+          <div className="mx-auto mb-3.5 flex h-[52px] w-[52px] items-center justify-center rounded-[13px] bg-[#FF9F0A] text-white">
+            <Calculator className="h-7 w-7" />
+          </div>
+          <h2 className="px-4 text-[17px] font-semibold text-white">
+            &ldquo;{shortcutMeta.shortName}&rdquo; Cannot Be Opened
+          </h2>
+          <p className="mt-1.5 px-5 text-[13px] leading-[18px] text-white/60">
+            {shortcutMeta.shortName} quit unexpectedly while initializing local
+            components. You can send a diagnostic report to help resolve this
+            issue.
+          </p>
+          <p className="mb-4 mt-2.5 font-mono text-[10.5px] text-zinc-500">
+            {shortcutMeta.crashErrorCode}
+          </p>
+          <div className="h-px w-full bg-white/15" />
+          <button
+            type="button"
+            disabled={sendingDiagnostic}
+            onClick={handleDecoySendDiagnostic}
+            className="flex h-[46px] w-full items-center justify-center gap-2 text-[16px] font-semibold text-[#0A84FF] active:bg-white/5"
+          >
+            {sendingDiagnostic ? "Sending Diagnostic..." : "Send Diagnostic"}
+          </button>
+          <div className="h-px w-full bg-white/15" />
+          <button
+            type="button"
+            disabled={sendingDiagnostic}
+            onClick={() => setScreenMode("IDLE_SETUP")}
+            className="flex h-[46px] w-full items-center justify-center text-[16px] text-[#8E8E93] active:bg-white/5"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (screenMode === "DISGUISED_OR_ARMED") {
     return (
@@ -220,11 +405,18 @@ export default function RiderHomePage() {
       <IncomingCallScreen
         persona={activePersona}
         onAccept={() => {
+          const forceSafety = forceSafetyNextCallRef.current;
+          forceSafetyNextCallRef.current = false;
           primeCallStartOnGesture(configRef.current.mockMode);
           setScreenMode("ACTIVE_DECOY_CALL");
-          void activateLiveGpsSos("Decoy call picked up — live GPS active");
+          if (forceSafety || callMode === "safety") {
+            void activateLiveGpsSos("Decoy call picked up — live GPS active");
+          }
         }}
-        onDecline={() => setScreenMode("IDLE_SETUP")}
+        onDecline={() => {
+          forceSafetyNextCallRef.current = false;
+          setScreenMode("IDLE_SETUP");
+        }}
       />
     );
   }
@@ -244,7 +436,9 @@ export default function RiderHomePage() {
           void handleConfirmSafeAndCleanup();
         }}
         onVoiceTurnAnalyzed={(payload) => {
-          void handleVoiceTurnAnalyzed(payload);
+          if (callMode === "safety" || sosState.isCovertSosLive) {
+            void handleVoiceTurnAnalyzed(payload);
+          }
         }}
         onEndCall={() => setScreenMode("IDLE_SETUP")}
       />
@@ -263,383 +457,470 @@ export default function RiderHomePage() {
     );
   }
 
+  const modeColor = isBailout ? "#A9BED1" : "#E9A23B";
+  const modeInk = isBailout ? "#0F1720" : "#1A1206";
+
   return (
-    <div className="safe-top min-h-dvh bg-[#0a0a0f] pb-24 text-zinc-100">
-      <div className="mx-auto max-w-lg space-y-4 px-4 pt-3">
-        {/* Clean Top Header */}
-        <header className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900">
-              <ShieldCheck className="h-4 w-4 text-emerald-400" />
-              {sosState.isCovertSosLive && (
-                <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-500/80" />
-              )}
-            </div>
-            <div>
-              <h1 className="text-base font-semibold tracking-tight text-white">
-                SaathCall
-              </h1>
-              <p className="text-[11px] text-zinc-500">
-                {hydrated
-                  ? `${config.riderName} • ${config.contacts.length} family • ${config.catchphrases.length} phrases`
-                  : "Loading on-device vault..."}
-              </p>
-            </div>
-          </div>
-
-          <a
-            href={`/family/${sosState.activeSessionCode || config.circleCode}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/90 px-3 py-1.5 text-[11px] font-medium text-zinc-200 transition hover:border-emerald-500/40 hover:text-emerald-300"
-          >
-            {sosState.activeSessionCode?.startsWith("trip-")
-              ? "Live Trip Map"
-              : "Family Map"}
-            <ExternalLink className="h-3 w-3" />
-          </a>
-        </header>
-
-        {/* Clear Background Tracking Banner (only visible when live tracking is active) */}
-        {sosState.isCovertSosLive && (
-          <div className="space-y-2.5 rounded-2xl border border-emerald-500/35 bg-emerald-950/25 p-3.5">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
-                  <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-                  <span>Live Location Active</span>
-                </div>
-                <p className="mt-0.5 truncate text-[11px] text-zinc-400">
-                  {sosState.trackingMode === "live-gps"
-                    ? sosState.gpsStatus || "Streaming real GPS every 4s"
-                    : `Demo cab active (${sosState.simStep}/${SIMULATED_CAB_ROUTE.length})`}
-                </p>
-                {sosState.activeSessionCode?.startsWith("trip-") && (
-                  <p className="mt-0.5 truncate font-mono text-[10px] text-emerald-400/90">
-                    One-time link: /family/{sosState.activeSessionCode}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setPinModalOpen(true)}
-                className="flex-1 rounded-xl bg-emerald-600 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500"
-              >
-                I&apos;m Safe — Stop Tracking (PIN)
-              </button>
-              {sosState.activeSessionCode && (
-                <a
-                  href={`/family/${sosState.activeSessionCode}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center rounded-xl border border-emerald-500/30 bg-zinc-900 px-3 py-2 text-[11px] font-medium text-emerald-300 hover:bg-zinc-800"
-                >
-                  Map ↗
-                </a>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Gentle Post-Safe-End Voice Incident Log Offer (Dictate) */}
-        {postSafeOffer && !sosState.isCovertSosLive && (
-          <div className="flex items-center justify-between gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-950/20 px-3.5 py-2.5">
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-amber-200">
-                Glad you&apos;re safe. Log what happened?
-              </p>
-              <p className="truncate text-[10px] text-zinc-400">
-                Record a 10s Hinglish voice note (saved privately on device).
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setPostSafeOffer(false);
-                  setIncidentModalOpen(true);
-                }}
-                className="rounded-xl bg-amber-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-amber-500"
-              >
-                Log Voice
-              </button>
-              <button
-                type="button"
-                onClick={() => setPostSafeOffer(false)}
-                className="rounded-xl px-2 py-1.5 text-[11px] text-zinc-400 hover:text-zinc-200"
-              >
-                Dismiss
-              </button>
-            </div>
-          </div>
-        )}
-
+    <div className="safe-top min-h-dvh bg-[#0B0A09] pb-28 text-[#F4EEE3]">
+      <div className="mx-auto max-w-[460px] space-y-5 px-5 pt-3">
         {/* TAB 1: HOME */}
         {activeTab === "home" && (
-          <div className="space-y-4">
-            {/* 1-Tap Sarvam AI Engine Mode Toggle (Mock 0 Credits vs Live Sarvam AI) */}
-            <section className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-800/90 bg-zinc-950/90 px-3.5 py-2.5">
-              <div className="flex items-center gap-2.5">
-                <span
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
-                    config.mockMode
-                      ? "bg-emerald-500/15 text-emerald-400"
-                      : "bg-amber-500/15 text-amber-300"
-                  }`}
-                >
-                  <Sparkles className="h-4 w-4" />
-                </span>
-                <div>
-                  <p className="text-xs font-semibold text-zinc-100">
-                    {config.mockMode
-                      ? "Mock AI Mode (0 Credits)"
-                      : voiceAgentEnabled
-                        ? "Live Voice Agent (90s Cap)"
-                        : "Live Sarvam AI (8-Turn Cap)"}
-                  </p>
-                  <p className="text-[10px] text-zinc-500">
-                    {config.mockMode
-                      ? "Safe demo voice + simulated Prism"
-                      : voiceAgentEnabled
-                        ? "Voice Agents (Live WS) • Prism • 105B • Bulbul"
-                        : "Saaras v4 • Prism • 105B • Bulbul v4"}
-                  </p>
+          <>
+            {/* Editorial Greeting Header */}
+            <header className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] text-[#ABA396]">
+                  {greetingFor(new Date())},
+                </p>
+                <h1 className="font-display text-[34px] leading-tight tracking-tight text-[#F4EEE3]">
+                  {hydrated ? firstName : "SaathCall"}
+                </h1>
+                <div className="mt-1.5 flex items-center gap-2">
+                  <span
+                    className="inline-block h-[7px] w-[7px] rounded-full"
+                    style={{
+                      backgroundColor:
+                        remaining.length === 0 ? "#9DC0A3" : "#E9A23B",
+                    }}
+                  />
+                  <span className="text-[12.5px] text-[#ABA396]">
+                    {statusLine}
+                  </span>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  const next = { ...config, mockMode: !config.mockMode };
-                  setConfig(next);
-                  void handleSaveConfig(next);
-                }}
-                className={`h-6 w-11 shrink-0 rounded-full p-0.5 transition ${
-                  config.mockMode ? "bg-emerald-600" : "bg-amber-500"
-                }`}
-                aria-label="Toggle Live Sarvam AI"
-              >
-                <span
-                  className={`block h-5 w-5 rounded-full bg-white transition ${
-                    config.mockMode ? "translate-x-0" : "translate-x-5"
-                  }`}
-                />
-              </button>
-            </section>
-
-            {/* Outside App Disguised Shortcut Hero Card */}
-            <section className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                  Active Outside-App Shortcut
-                </span>
+              <div className="mt-1 flex items-center gap-2">
+                <a
+                  href={`/family/${sosState.activeSessionCode || config.circleCode}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Open Family Live Map"
+                  className="inline-flex h-[42px] items-center gap-1.5 rounded-full border border-[#F4EEE3]/10 bg-[#F4EEE3]/[0.075] px-3.5 text-[12px] font-medium text-[#F4EEE3] transition hover:border-[#E9A23B]/40 hover:text-[#E9A23B]"
+                >
+                  <span>Map</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
                 <button
                   type="button"
                   onClick={() => setActiveTab("fake-apps")}
-                  className="text-[11px] font-medium text-emerald-400 hover:text-emerald-300"
+                  title="Decoy Home Screen Icon"
+                  className="flex h-[42px] w-[42px] items-center justify-center rounded-full border border-[#F4EEE3]/10 bg-[#F4EEE3]/[0.075] text-[#F4EEE3] transition hover:border-[#E9A23B]/40"
                 >
-                  Change App →
+                  <LayoutGrid className="h-[18px] w-[18px]" />
                 </button>
               </div>
+            </header>
 
-              <div className="mt-3 flex items-center gap-3.5">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={shortcutMeta.iconPath}
-                  alt={shortcutMeta.appName}
-                  className="h-14 w-14 shrink-0 rounded-2xl shadow-lg"
-                />
+            {/* Live Trip Banner */}
+            {sosState.isCovertSosLive && (
+              <div className="space-y-2.5 rounded-[24px] border border-[#E9A23B]/35 bg-[#E9A23B]/[0.13] p-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-[#E9A23B]" />
+                    <span className="text-[15px] font-semibold text-[#F4EEE3]">
+                      Sharing your trip
+                    </span>
+                  </div>
+                  {sosState.activeSessionCode && (
+                    <a
+                      href={`/family/${sosState.activeSessionCode}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[13px] font-semibold text-[#E9A23B] hover:underline"
+                    >
+                      View map
+                    </a>
+                  )}
+                </div>
+                <p className="truncate text-[12.5px] text-[#ABA396]">
+                  {sosState.trackingMode === "live-gps"
+                    ? sosState.gpsStatus || "Family can see your live location"
+                    : `Demo cab active (${sosState.simStep}/${SIMULATED_CAB_ROUTE.length})`}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPinModalOpen(true)}
+                  className="flex h-[46px] w-full items-center justify-center gap-2 rounded-full bg-[#E9A23B] text-[14.5px] font-bold text-[#1A1206] transition hover:brightness-105"
+                >
+                  <CheckCircle2 className="h-[17px] w-[17px]" />
+                  <span>I&apos;m safe now</span>
+                </button>
+              </div>
+            )}
+
+            {/* Post-Safe-End Voice Note Offer */}
+            {postSafeOffer && !sosState.isCovertSosLive && (
+              <div className="flex items-center gap-3 rounded-[18px] border border-[#9DC0A3]/30 bg-[#9DC0A3]/[0.12] p-3.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#9DC0A3]/15 text-[#9DC0A3]">
+                  <Heart className="h-4 w-4 fill-current" />
+                </span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-base font-semibold text-white">
-                    {shortcutMeta.appName}
+                  <p className="text-[13.5px] font-semibold text-[#F4EEE3]">
+                    Glad you&apos;re home safe
                   </p>
-                  <p className="mt-0.5 text-xs text-zinc-400">
-                    {config.disguiseShortcut.failToOpenEnabled
-                      ? "Fail-to-Open cover (Retry confirms call)"
-                      : "Working fake app with hidden trigger"}
+                  <p className="text-[12px] text-[#ABA396]">
+                    Save a private voice note of what happened?
                   </p>
-                  <p className="mt-0.5 text-[11px] text-zinc-500">
-                    Calls <span className="text-zinc-300">{shortcutPersona.displayName}</span>{" "}
-                    •{" "}
-                    {config.disguiseShortcut.triggerTiming === "instant"
-                      ? "Instant"
-                      : "Random 1–10s ring"}
-                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPostSafeOffer(false);
+                    setIncidentModalOpen(true);
+                  }}
+                  className="rounded-full bg-[#9DC0A3] px-3 py-1.5 text-[12.5px] font-bold text-[#132016]"
+                >
+                  Record
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPostSafeOffer(false)}
+                  className="p-1 text-[#6F685E] hover:text-[#F4EEE3]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
+            {/* Hero Call Studio */}
+            <section className="relative overflow-hidden rounded-[32px] border border-[#F4EEE3]/[0.08] bg-[#151311] p-5">
+              {/* Soft radial top glow */}
+              <div
+                className="pointer-events-none absolute -top-36 left-1/2 h-[260px] w-[260px] -translate-x-1/2 rounded-full opacity-[0.11] blur-3xl transition-colors duration-300"
+                style={{ backgroundColor: modeColor }}
+              />
+
+              {/* Safety / Bailout Segmented Tabs */}
+              <div className="relative flex justify-center">
+                <div className="inline-flex rounded-full border border-[#F4EEE3]/[0.08] bg-[#F4EEE3]/[0.04] p-[3px]">
+                  {(
+                    [
+                      { id: "safety", label: "Safety" },
+                      { id: "bailout", label: "Bailout" },
+                    ] as const
+                  ).map((m) => {
+                    const active = callMode === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setCallMode(m.id)}
+                        className={`rounded-full px-5 py-2 text-[13.5px] font-semibold transition ${
+                          active
+                            ? "bg-[#1E1B18] text-[#F4EEE3]"
+                            : "text-[#6F685E] hover:text-[#ABA396]"
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              <div className="mt-4 flex gap-2">
+              <p className="relative mt-2.5 px-3 text-center text-[12.5px] leading-[18px] text-[#ABA396]">
+                {isBailout
+                  ? "A believable excuse to leave. No location is shared."
+                  : "A real-sounding call. Family quietly gets your live trip."}
+              </p>
+
+              {/* Selected Caller Hero */}
+              <div className="relative mt-5 flex flex-col items-center">
+                <div
+                  className="flex h-[104px] w-[104px] items-center justify-center rounded-full border-2 p-[5px] transition-colors"
+                  style={{ borderColor: modeColor }}
+                >
+                  <div
+                    className="flex h-[90px] w-[90px] items-center justify-center rounded-full text-[30px] text-white font-display"
+                    style={{
+                      backgroundColor: resolveAvatarColor(
+                        activePersona.avatarBg,
+                      ),
+                    }}
+                  >
+                    {initialsOf(activePersona.displayName)}
+                  </div>
+                </div>
+                <h2 className="font-display mt-3 text-[28px] leading-tight text-[#F4EEE3]">
+                  {activePersona.displayName}
+                </h2>
+                <p className="mt-0.5 text-[13px] text-[#ABA396]">
+                  {activePersona.relationLabel} · {activePersona.phoneDisplay}
+                </p>
+              </div>
+
+              {/* Caller Switcher Strip */}
+              <div className="relative mt-4 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
+                {orderedPersonas.map((p) => {
+                  const selected = p.id === activePersona.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setActivePersonaId(p.id)}
+                      className={`flex shrink-0 items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-[13px] font-medium transition ${
+                        selected
+                          ? "border-[#F4EEE3]/15 bg-[#F4EEE3]/[0.08] text-[#F4EEE3]"
+                          : "border-transparent text-[#6F685E] hover:text-[#ABA396]"
+                      }`}
+                    >
+                      <span
+                        className="flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-bold text-white"
+                        style={{
+                          backgroundColor: resolveAvatarColor(p.avatarBg),
+                        }}
+                      >
+                        {initialsOf(p.displayName)}
+                      </span>
+                      <span>{p.displayName}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Primary Call Now Pill */}
+              <button
+                type="button"
+                onClick={() => triggerCallNow(activePersona.id)}
+                className="relative mt-4 flex h-[58px] w-full items-center justify-center gap-2.5 rounded-full text-[17px] font-bold tracking-tight transition active:scale-[0.985]"
+                style={{ backgroundColor: modeColor, color: modeInk }}
+              >
+                <Phone className="h-[19px] w-[19px] fill-current" />
+                <span>Call now</span>
+              </button>
+
+              {/* Scheduled Ring Options */}
+              {armedHint ? (
+                <button
+                  type="button"
+                  onClick={clearRingTimer}
+                  className="relative mt-4 flex h-[46px] w-full items-center gap-2 rounded-full border border-[#F4EEE3]/15 bg-[#F4EEE3]/[0.075] px-4 text-left text-[13.5px]"
+                >
+                  <Timer className="h-4 w-4 shrink-0" style={{ color: modeColor }} />
+                  <span className="flex-1 truncate text-[#F4EEE3]">
+                    {armedHint}
+                  </span>
+                  <span className="text-[13px] font-semibold text-[#ABA396]">
+                    Cancel
+                  </span>
+                </button>
+              ) : (
+                <div className="relative mt-4 space-y-2.5">
+                  <p className="text-center text-[12px] text-[#6F685E]">
+                    Or have them call you in
+                  </p>
+                  <div className="grid grid-cols-4 gap-2">
+                    {RING_OPTIONS.map((o) => (
+                      <button
+                        key={o.label}
+                        type="button"
+                        onClick={() => armScheduledCall(activePersona.id, o.sec)}
+                        className="rounded-full border border-[#F4EEE3]/[0.08] bg-[#F4EEE3]/[0.04] py-2.5 text-[12.5px] font-medium text-[#F4EEE3] transition hover:border-[#F4EEE3]/20 hover:bg-[#F4EEE3]/[0.08]"
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* Setup Checklist (only while incomplete) */}
+            {remaining.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setActiveTab("family")}
+                className="block w-full space-y-2.5 rounded-[24px] border border-[#F4EEE3]/[0.08] bg-[#151311] p-4 text-left transition hover:border-[#E9A23B]/30"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[15px] font-semibold text-[#F4EEE3]">
+                    Finish setting up
+                  </span>
+                  <span className="text-[13px] font-semibold text-[#E9A23B]">
+                    {setupTasks.length - remaining.length}/{setupTasks.length}
+                  </span>
+                </div>
+                <div className="h-1 w-full overflow-hidden rounded-full bg-[#F4EEE3]/[0.08]">
+                  <div
+                    className="h-1 rounded-full bg-[#E9A23B] transition-all"
+                    style={{
+                      width: `${
+                        ((setupTasks.length - remaining.length) /
+                          setupTasks.length) *
+                        100
+                      }%`,
+                    }}
+                  />
+                </div>
+                <div className="space-y-2 pt-0.5">
+                  {setupTasks.map((t) => (
+                    <div
+                      key={t.label}
+                      className="flex items-center gap-2.5 text-[13.5px]"
+                    >
+                      {t.done ? (
+                        <CheckCircle2 className="h-[17px] w-[17px] shrink-0 text-[#9DC0A3]" />
+                      ) : (
+                        <Circle className="h-[17px] w-[17px] shrink-0 text-[#6F685E]" />
+                      )}
+                      <span
+                        className={
+                          t.done
+                            ? "text-[#6F685E] line-through"
+                            : "text-[#F4EEE3]"
+                        }
+                      >
+                        {t.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </button>
+            )}
+
+            {/* Tools Section */}
+            <div className="space-y-2.5">
+              <h2 className="font-display px-1 text-[20px] text-[#F4EEE3]">
+                Tools
+              </h2>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setRideScanOpen(true)}
+                  className={`flex flex-col items-start rounded-[24px] border p-4 text-left transition ${
+                    scannedRide
+                      ? "border-[#9DC0A3]/35 bg-[#151311]"
+                      : "border-[#F4EEE3]/[0.08] bg-[#151311] hover:border-[#E9A23B]/30"
+                  }`}
+                >
+                  <span
+                    className={`mb-2.5 flex h-[38px] w-[38px] items-center justify-center rounded-[13px] ${
+                      scannedRide
+                        ? "bg-[#9DC0A3]/[0.14] text-[#9DC0A3]"
+                        : "bg-[#E9A23B]/[0.13] text-[#E9A23B]"
+                    }`}
+                  >
+                    {scannedRide ? (
+                      <Check className="h-[18px] w-[18px]" />
+                    ) : (
+                      <ScanLine className="h-[18px] w-[18px]" />
+                    )}
+                  </span>
+                  <p className="w-full truncate text-[14.5px] font-semibold text-[#F4EEE3]">
+                    {scannedRide ? scannedRide.vehicleNumber : "Scan your ride"}
+                  </p>
+                  <p className="mt-1 line-clamp-2 text-[12px] leading-4 text-[#6F685E]">
+                    {scannedRide
+                      ? `${scannedRide.vehicleType || "Vehicle"} · shared on your next call`
+                      : "Snap the plate or an Uber/Ola screenshot"}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIncidentModalOpen(true)}
+                  className="flex flex-col items-start rounded-[24px] border border-[#F4EEE3]/[0.08] bg-[#151311] p-4 text-left transition hover:border-[#A9BED1]/35"
+                >
+                  <span className="mb-2.5 flex h-[38px] w-[38px] items-center justify-center rounded-[13px] bg-[#A9BED1]/[0.14] text-[#A9BED1]">
+                    <Mic className="h-[18px] w-[18px]" />
+                  </span>
+                  <p className="w-full truncate text-[14.5px] font-semibold text-[#F4EEE3]">
+                    Voice report
+                  </p>
+                  <p className="mt-1 line-clamp-2 text-[12px] leading-4 text-[#6F685E]">
+                    Speak what happened. Saved only on this phone.
+                  </p>
+                </button>
+              </div>
+            </div>
+
+            {/* Preferences Section */}
+            <div className="space-y-2.5">
+              <h2 className="font-display px-1 text-[20px] text-[#F4EEE3]">
+                Preferences
+              </h2>
+              <div className="overflow-hidden rounded-[24px] border border-[#F4EEE3]/[0.08] bg-[#151311]">
+                {/* Live Sarvam AI Switch */}
+                <div className="flex items-center gap-3 px-4 py-3.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[#D9826A]/[0.14] text-[#D9826A]">
+                    <Sparkles className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[14.5px] font-medium text-[#F4EEE3]">
+                      Live Sarvam AI voice
+                    </p>
+                    <p className="text-[12px] text-[#6F685E]">
+                      {config.mockMode
+                        ? "Off · demo voice, uses no credits"
+                        : voiceAgentEnabled
+                          ? "On · real-time voice agent"
+                          : "On · live Sarvam clip mode"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = { ...config, mockMode: !config.mockMode };
+                      setConfig(next);
+                      void handleSaveConfig(next);
+                    }}
+                    className={`h-7 w-12 shrink-0 rounded-full p-0.5 transition ${
+                      config.mockMode ? "bg-[#2A2622]" : "bg-[#D9826A]"
+                    }`}
+                    aria-label="Toggle Live Sarvam AI"
+                  >
+                    <span
+                      className={`block h-6 w-6 rounded-full bg-white shadow transition ${
+                        config.mockMode ? "translate-x-0" : "translate-x-5"
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="ml-[58px] h-px bg-[#F4EEE3]/[0.08]" />
+
+                {/* Decoy Crash Preview */}
+                <button
+                  type="button"
+                  onClick={() => setScreenMode("DECOY_CRASH")}
+                  className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition hover:bg-[#F4EEE3]/[0.03]"
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[#E9A23B]/[0.14] text-[#E9A23B]">
+                    <Calculator className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[14.5px] font-medium text-[#F4EEE3]">
+                      Preview Decoy Crash Icon
+                    </p>
+                    <p className="text-[12px] text-[#6F685E]">
+                      {shortcutMeta.shortName} → Send Diagnostic → random caller
+                    </p>
+                  </div>
+                  <ChevronRight className="h-4 w-4 text-[#6F685E]" />
+                </button>
+
+                <div className="ml-[58px] h-px bg-[#F4EEE3]/[0.08]" />
+
+                {/* Outside-App PWA Shortcut */}
                 <Link
                   href={shortcutMeta.routePath}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-500"
+                  className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition hover:bg-[#F4EEE3]/[0.03]"
                 >
-                  Open {shortcutMeta.appName} Shortcut
-                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[#A9BED1]/[0.14] text-[#A9BED1]">
+                    <ExternalLink className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[14.5px] font-medium text-[#F4EEE3]">
+                      Install {shortcutMeta.appName} Shortcut
+                    </p>
+                    <p className="text-[12px] text-[#6F685E]">
+                      Separate home-screen app icon
+                    </p>
+                  </div>
+                  <ChevronRight className="h-4 w-4 text-[#6F685E]" />
                 </Link>
               </div>
-            </section>
-
-            {/* Quick 1-Tap Decoy Call Personas */}
-            <section className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                  Quick Decoy Call
-                </h2>
-                {armedHint ? (
-                  <button
-                    type="button"
-                    onClick={clearRingTimer}
-                    className="text-[11px] font-medium text-emerald-400 hover:text-emerald-300"
-                  >
-                    {armedHint} • Cancel
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("personas")}
-                    className="text-[11px] font-medium text-zinc-400 hover:text-zinc-200"
-                  >
-                    Edit Personas
-                  </button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                {config.personas.map((p) => (
-                  <div
-                    key={p.id}
-                    className="flex flex-col rounded-2xl border border-zinc-800/90 bg-zinc-950 p-3"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${p.avatarBg} text-zinc-100`}
-                      >
-                        <UserRound className="h-4 w-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-zinc-100">
-                          {p.displayName}
-                        </p>
-                        <p className="truncate text-[10px] text-zinc-500">
-                          {p.relationLabel}
-                        </p>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => triggerCallNow(p.id)}
-                      className="mt-3 flex w-full items-center justify-center gap-1 rounded-xl bg-emerald-600 py-2 text-[11px] font-semibold text-white transition active:scale-[0.98] hover:bg-emerald-500"
-                    >
-                      <PhoneCall className="h-3 w-3" />
-                      Call Now
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => armRandomIncomingCall(p.id)}
-                      className="mt-1.5 flex w-full items-center justify-center gap-1 rounded-xl border border-zinc-800 bg-zinc-900 py-1.5 text-[10px] font-medium text-zinc-300 transition hover:bg-zinc-800"
-                    >
-                      <Clock3 className="h-3 w-3" />
-                      Ring 1–10s
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            {/* Pre-Ride & Post-Ride Safety Tools (Document AI + Dictate) */}
-            <section className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => setRideScanOpen(true)}
-                className={`flex items-center gap-3 rounded-2xl border p-3.5 text-left transition ${
-                  scannedRide
-                    ? "border-emerald-500/45 bg-emerald-950/20"
-                    : "border-zinc-800 bg-zinc-950 hover:border-sky-500/40"
-                }`}
-              >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
-                  <Camera className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-zinc-100">
-                    {scannedRide ? scannedRide.vehicleNumber : "Scan Ride / Plate"}
-                  </p>
-                  <p className="truncate text-[10px] text-zinc-500">
-                    {scannedRide
-                      ? "Attached to trip"
-                      : "Document AI • 0 typing"}
-                  </p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIncidentModalOpen(true)}
-                className="flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-950 p-3.5 text-left transition hover:border-amber-500/40"
-              >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
-                  <FileText className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-zinc-100">
-                    Voice Incident Log
-                  </p>
-                  <p className="truncate text-[10px] text-zinc-500">
-                    Sarvam Dictate • Local
-                  </p>
-                </div>
-              </button>
-            </section>
-
-            {/* Quick In-App Cover Modes */}
-            <section className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  clearRingTimer();
-                  setScreenMode("DISGUISED_OR_ARMED");
-                }}
-                className="flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-950 p-3.5 text-left transition hover:border-sky-500/40"
-              >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/10 text-sky-400">
-                  <EyeOff className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-zinc-100">
-                    Diagnostics Cover
-                  </p>
-                  <p className="truncate text-[10px] text-zinc-500">
-                    Fake signal screen
-                  </p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  clearRingTimer();
-                  setScreenMode("STANDBY_GUARD");
-                }}
-                className="flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-950 p-3.5 text-left transition hover:border-zinc-700"
-              >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-zinc-800 text-zinc-300">
-                  <Lock className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-zinc-100">
-                    Standby Lock
-                  </p>
-                  <p className="truncate text-[10px] text-zinc-500">
-                    Voice + Wake Lock
-                  </p>
-                </div>
-              </button>
-            </section>
+            </div>
 
             {/* Judge-Friendly Collapsible Demo Simulator & GPS Test */}
             <DemoSimulatorDrawer
@@ -668,70 +949,105 @@ export default function RiderHomePage() {
                 void resetSession();
               }}
             />
+          </>
+        )}
+
+        {/* TAB 2: VAULT (FAMILY CONTACTS, PROFILE & CATCHPHRASES) */}
+        {activeTab === "family" && (
+          <div className="space-y-4">
+            <header className="flex items-center justify-between">
+              <div>
+                <h1 className="font-display text-[32px] leading-tight tracking-tight text-[#F4EEE3]">
+                  Safety Vault
+                </h1>
+                <p className="mt-0.5 text-[12px] text-[#6F685E]">
+                  Stored locally in your browser · Never uploaded
+                </p>
+              </div>
+            </header>
+            <FamilyCircleManager
+              config={config}
+              onChange={handleConfigChange}
+              onSave={handleSaveConfig}
+              isSaving={isSaving}
+              saveState={saveState}
+              localDbBackend={localDbBackend}
+              saveMessage={saveMessage}
+            />
           </div>
         )}
 
-        {/* TAB 2: FAMILY CONTACTS, PROFILE & CATCHPHRASES */}
-        {activeTab === "family" && (
-          <FamilyCircleManager
-            config={config}
-            onChange={handleConfigChange}
-            onSave={handleSaveConfig}
-            isSaving={isSaving}
-            saveState={saveState}
-            localDbBackend={localDbBackend}
-            saveMessage={saveMessage}
-          />
-        )}
-
-        {/* TAB 3: CUSTOM PERSONAS */}
+        {/* TAB 3: CALLERS (CUSTOM PERSONAS) */}
         {activeTab === "personas" && (
-          <PersonaManager
-            config={config}
-            onChange={handleConfigChange}
-            onSave={handleSaveConfig}
-            onTestCall={triggerCallNow}
-            isSaving={isSaving}
-          />
+          <div className="space-y-4">
+            <header>
+              <h1 className="font-display text-[32px] leading-tight tracking-tight text-[#F4EEE3]">
+                Callers
+              </h1>
+              <p className="mt-0.5 text-[12px] text-[#6F685E]">
+                Tap any caller to customize voice, language &amp; script
+              </p>
+            </header>
+            <PersonaManager
+              config={config}
+              onChange={handleConfigChange}
+              onSave={handleSaveConfig}
+              onTestCall={triggerCallNow}
+              isSaving={isSaving}
+            />
+          </div>
         )}
 
-        {/* TAB 4: FAKE APPS / OUTSIDE SHORTCUTS */}
+        {/* TAB 4: DECOY SHORTCUT BUILDER (opened from header grid icon) */}
         {activeTab === "fake-apps" && (
-          <FakeAppShortcutBuilder
-            config={config}
-            onChange={handleConfigChange}
-            onSave={handleSaveConfig}
-            isSaving={isSaving}
-          />
+          <div className="space-y-4">
+            <header className="flex items-center justify-between">
+              <div>
+                <h1 className="font-display text-[30px] leading-tight tracking-tight text-[#F4EEE3]">
+                  Decoy Icons
+                </h1>
+                <p className="mt-0.5 text-[12px] text-[#6F685E]">
+                  Separate home-screen shortcut triggers
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setScreenMode("DECOY_CRASH")}
+                className="rounded-full bg-[#E9A23B] px-3.5 py-2 text-[12.5px] font-bold text-[#1A1206]"
+              >
+                Preview Crash
+              </button>
+            </header>
+            <FakeAppShortcutBuilder
+              config={config}
+              onChange={handleConfigChange}
+              onSave={handleSaveConfig}
+              isSaving={isSaving}
+            />
+          </div>
         )}
       </div>
 
-      {/* Bottom Mobile Navigation Bar */}
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-zinc-800/90 bg-[#0a0a0f]/95 backdrop-blur-md">
-        <div className="mx-auto grid max-w-lg grid-cols-4 px-2 pt-2">
-          <NavTab
+      {/* Floating Pill Bottom Dock (matches native mobile App.tsx 1:1) */}
+      <nav className="safe-bottom pointer-events-none fixed inset-x-0 bottom-0 z-40 px-5 pb-3">
+        <div className="pointer-events-auto mx-auto grid max-w-[360px] grid-cols-3 gap-1 rounded-full border border-[#F4EEE3]/15 bg-[#181512]/95 p-[5px] shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-md">
+          <DockTab
             active={activeTab === "home"}
             onClick={() => setActiveTab("home")}
-            icon={<Home className="h-4 w-4" />}
+            icon={<Shield className="h-[17px] w-[17px]" />}
             label="Home"
           />
-          <NavTab
+          <DockTab
             active={activeTab === "family"}
             onClick={() => setActiveTab("family")}
-            icon={<Users className="h-4 w-4" />}
-            label="Family"
+            icon={<Users className="h-[17px] w-[17px]" />}
+            label="Vault"
           />
-          <NavTab
+          <DockTab
             active={activeTab === "personas"}
             onClick={() => setActiveTab("personas")}
-            icon={<UserRound className="h-4 w-4" />}
-            label="Personas"
-          />
-          <NavTab
-            active={activeTab === "fake-apps"}
-            onClick={() => setActiveTab("fake-apps")}
-            icon={<AppWindow className="h-4 w-4" />}
-            label="Fake Apps"
+            icon={<Phone className="h-[17px] w-[17px]" />}
+            label="Callers"
           />
         </div>
       </nav>
@@ -744,7 +1060,7 @@ export default function RiderHomePage() {
         onClose={() => setPinModalOpen(false)}
       />
 
-      {/* Pre-Ride Scan Modal (Sarvam Document AI) */}
+      {/* Pre-Ride Scan Modal (Sarvam Document AI + Vision) */}
       <RideScanModal
         open={rideScanOpen}
         mockMode={config.mockMode}
@@ -754,7 +1070,7 @@ export default function RiderHomePage() {
         onClose={() => setRideScanOpen(false)}
       />
 
-      {/* Post-Ride Voice Incident Report Modal (Sarvam Dictate + IndexedDB v3) */}
+      {/* Post-Ride Voice Incident Report Modal (Sarvam Dictate + 105B) */}
       <IncidentReportModal
         open={incidentModalOpen}
         mockMode={config.mockMode}
@@ -765,7 +1081,7 @@ export default function RiderHomePage() {
   );
 }
 
-function NavTab({
+function DockTab({
   active,
   onClick,
   icon,
@@ -780,8 +1096,10 @@ function NavTab({
     <button
       type="button"
       onClick={onClick}
-      className={`flex flex-col items-center gap-1 rounded-xl py-1.5 text-[11px] font-medium transition ${
-        active ? "text-emerald-400" : "text-zinc-500 hover:text-zinc-300"
+      className={`flex items-center justify-center gap-1.5 rounded-full py-2.5 text-[12.5px] font-semibold transition ${
+        active
+          ? "bg-[#E9A23B]/[0.14] text-[#E9A23B]"
+          : "text-[#6F685E] hover:text-[#ABA396]"
       }`}
     >
       {icon}

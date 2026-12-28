@@ -269,17 +269,17 @@ export default function IncidentReportModal({
       aria-modal="true"
       aria-label="Voice Incident Log"
     >
-      <div className="flex max-h-[88dvh] w-full max-w-md flex-col rounded-3xl border border-zinc-800 bg-[#0d1017] p-5 text-zinc-100 shadow-2xl">
+      <div className="flex max-h-[88dvh] w-full max-w-md flex-col rounded-3xl border border-[#F4EEE3]/[0.08] bg-[#0d1017] p-5 text-[#F4EEE3] shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-1.5">
-              <FileText className="h-4 w-4 text-amber-400" />
+              <FileText className="h-4 w-4 text-[#E9A23B]" />
               <h2 className="text-base font-semibold text-white">
                 Voice Incident Log
               </h2>
             </div>
-            <p className="mt-0.5 text-[11px] text-zinc-400">
-              Powered by <span className="text-amber-300">Sarvam Dictate</span> — speak in
+            <p className="mt-0.5 text-[11px] text-[#ABA396]">
+              Powered by <span className="text-[#E9A23B]">Sarvam Dictate</span> — speak in
               Hinglish/Hindi to create a 112-ready report saved privately on your phone.
             </p>
           </div>
@@ -289,7 +289,7 @@ export default function IncidentReportModal({
               if (recording) stopRecording();
               onClose();
             }}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1E1B18] text-[#ABA396] hover:bg-[#2A2622] hover:text-white"
             aria-label="Close"
           >
             <X className="h-4 w-4" />
@@ -309,7 +309,7 @@ export default function IncidentReportModal({
                   void startRecording();
                 }
               }}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-600 py-3 text-xs font-semibold text-white transition hover:bg-amber-500 disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#E9A23B] text-[#1A1206] py-3 text-xs font-semibold  transition hover:brightness-105 disabled:opacity-50"
             >
               <Mic className="h-4 w-4" />
               <span>
@@ -338,16 +338,16 @@ export default function IncidentReportModal({
               onClick={() => {
                 void submitDictate(null, true);
               }}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 py-2 text-[11px] font-medium text-zinc-300 transition hover:bg-zinc-800 disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] py-2 text-[11px] font-medium text-[#D6CEC0] transition hover:bg-[#2A2622] disabled:opacity-50"
             >
-              <Sparkles className="h-3 w-3 text-emerald-400" />
+              <Sparkles className="h-3 w-3 text-[#E9A23B]" />
               Try Sample Report (0 Credits)
             </button>
           )}
         </div>
 
         {busy && (
-          <div className="mt-3 flex items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-950/25 py-2.5 text-xs text-amber-200">
+          <div className="mt-3 flex items-center justify-center gap-2 rounded-xl border border-[#D9826A]/30 bg-amber-950/25 py-2.5 text-xs text-amber-200">
             <Loader2 className="h-4 w-4 animate-spin" />
             <span>Formatting report with Sarvam Dictate...</span>
           </div>
@@ -361,16 +361,16 @@ export default function IncidentReportModal({
 
         {/* Saved On-Device Incident Reports */}
         <div className="mt-4 flex-1 space-y-2.5 overflow-y-auto pr-0.5">
-          <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+          <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[#6F685E]">
             <span>On-Device Reports ({reports.length})</span>
-            <span className="inline-flex items-center gap-1 text-emerald-400">
+            <span className="inline-flex items-center gap-1 text-[#E9A23B]">
               <ShieldCheck className="h-3 w-3" />
               IndexedDB Only
             </span>
           </div>
 
           {reports.length === 0 ? (
-            <p className="rounded-2xl border border-zinc-800/80 bg-zinc-950/60 p-4 text-center text-xs text-zinc-500">
+            <p className="rounded-2xl border border-[#F4EEE3]/[0.08]/80 bg-[#151311]/60 p-4 text-center text-xs text-[#6F685E]">
               No saved reports yet. Record a short Hinglish or regional voice note after a ride
               to create a structured 112/family log.
             </p>
@@ -378,7 +378,7 @@ export default function IncidentReportModal({
             reports.map((r) => (
               <div
                 key={r.id}
-                className="space-y-2 rounded-2xl border border-zinc-800 bg-zinc-950/90 p-3.5"
+                className="space-y-2 rounded-2xl border border-[#F4EEE3]/[0.08] bg-[#151311] p-3.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span
@@ -386,27 +386,27 @@ export default function IncidentReportModal({
                       r.severity === "HIGH"
                         ? "bg-rose-500/20 text-rose-300"
                         : r.severity === "MEDIUM"
-                          ? "bg-amber-500/20 text-amber-300"
-                          : "bg-emerald-500/20 text-emerald-300"
+                          ? "bg-amber-500/20 text-[#E9A23B]"
+                          : "bg-emerald-500/20 text-[#E9A23B]"
                     }`}
                   >
                     {r.severity} PRIORITY
                   </span>
-                  <span className="font-mono text-[10px] text-zinc-500">
+                  <span className="font-mono text-[10px] text-[#6F685E]">
                     {r.timeMentioned} • {r.source === "dictate" ? "Dictate" : "Sample"}
                   </span>
                 </div>
 
-                <p className="text-xs leading-relaxed text-zinc-200">{r.summary}</p>
+                <p className="text-xs leading-relaxed text-[#F4EEE3]">{r.summary}</p>
 
-                <div className="grid grid-cols-2 gap-1.5 text-[11px] text-zinc-400">
-                  <div className="rounded-lg bg-zinc-900/80 px-2 py-1">
-                    <span className="block text-[9px] uppercase text-zinc-500">Vehicle</span>
-                    <span className="font-mono text-zinc-200">{r.vehicleOrPlate}</span>
+                <div className="grid grid-cols-2 gap-1.5 text-[11px] text-[#ABA396]">
+                  <div className="rounded-lg bg-[#1E1B18] px-2 py-1">
+                    <span className="block text-[9px] uppercase text-[#6F685E]">Vehicle</span>
+                    <span className="font-mono text-[#F4EEE3]">{r.vehicleOrPlate}</span>
                   </div>
-                  <div className="rounded-lg bg-zinc-900/80 px-2 py-1">
-                    <span className="block text-[9px] uppercase text-zinc-500">Area</span>
-                    <span className="truncate text-zinc-200">{r.locationMentioned}</span>
+                  <div className="rounded-lg bg-[#1E1B18] px-2 py-1">
+                    <span className="block text-[9px] uppercase text-[#6F685E]">Area</span>
+                    <span className="truncate text-[#F4EEE3]">{r.locationMentioned}</span>
                   </div>
                 </div>
 
@@ -416,11 +416,11 @@ export default function IncidentReportModal({
                     onClick={() => {
                       void handleCopy(r);
                     }}
-                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-zinc-700 bg-zinc-900 py-1.5 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800"
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#F4EEE3]/15 bg-[#1E1B18] py-1.5 text-[11px] font-medium text-[#F4EEE3] hover:bg-[#2A2622]"
                   >
                     {copiedId === r.id ? (
                       <>
-                        <Check className="h-3 w-3 text-emerald-400" />
+                        <Check className="h-3 w-3 text-[#E9A23B]" />
                         Copied
                       </>
                     ) : (
@@ -435,7 +435,7 @@ export default function IncidentReportModal({
                     onClick={() => {
                       void handleShare(r);
                     }}
-                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-emerald-600 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500"
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#E9A23B] text-[#1A1206] py-1.5 text-[11px] font-semibold  hover:brightness-105"
                   >
                     <Share2 className="h-3 w-3" />
                     Share
@@ -445,7 +445,7 @@ export default function IncidentReportModal({
                     onClick={() => {
                       void deleteLocalIncidentReport(r.id).then(setReports);
                     }}
-                    className="flex h-7 w-7 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-rose-400 hover:bg-rose-500/15"
+                    className="flex h-7 w-7 items-center justify-center rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] text-rose-400 hover:bg-rose-500/15"
                     aria-label="Delete report"
                   >
                     <Trash2 className="h-3.5 w-3.5" />

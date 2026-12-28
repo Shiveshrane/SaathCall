@@ -20,6 +20,7 @@ export interface PersonaConfig {
   voiceGender?: VoiceGender;
   openingLine: string;
   covertReassuranceLine: string;
+  isBailoutPreset?: boolean;
 }
 
 export interface ChatTurn {
@@ -40,6 +41,7 @@ export interface DisguiseShortcutConfig {
 
 export type AppScreenMode =
   | "IDLE_SETUP"
+  | "DECOY_CRASH"
   | "DISGUISED_OR_ARMED"
   | "INCOMING_DECOY_RING"
   | "ACTIVE_DECOY_CALL"

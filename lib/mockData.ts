@@ -21,12 +21,12 @@ export const LANGUAGE_OPTIONS: Array<{
 ];
 
 export const AVATAR_COLORS = [
-  { label: "Slate", value: "bg-slate-700" },
-  { label: "Zinc", value: "bg-zinc-700" },
-  { label: "Stone", value: "bg-stone-700" },
-  { label: "Emerald", value: "bg-emerald-800" },
-  { label: "Sky", value: "bg-sky-800" },
-  { label: "Indigo", value: "bg-indigo-800" },
+  { label: "Walnut", value: "bg-[#7A5C3E]" },
+  { label: "Olive", value: "bg-[#5E6B52]" },
+  { label: "Terracotta", value: "bg-[#8A4F3D]" },
+  { label: "Ochre", value: "bg-[#8C6A2F]" },
+  { label: "Slate", value: "bg-[#4F5D6B]" },
+  { label: "Plum", value: "bg-[#6B5876]" },
 ];
 
 export const DEFAULT_PERSONAS: PersonaConfig[] = [
@@ -35,7 +35,7 @@ export const DEFAULT_PERSONAS: PersonaConfig[] = [
     displayName: "Papa",
     relationLabel: "Father",
     phoneDisplay: "+91 98204 ••118",
-    avatarBg: "bg-slate-700",
+    avatarBg: "bg-[#7A5C3E]",
     language: "hi-IN",
     voiceGender: "male",
     openingLine: "Hello beta?",
@@ -47,7 +47,7 @@ export const DEFAULT_PERSONAS: PersonaConfig[] = [
     displayName: "Maa",
     relationLabel: "Mother",
     phoneDisplay: "+91 98192 ••406",
-    avatarBg: "bg-zinc-700",
+    avatarBg: "bg-[#5E6B52]",
     language: "hi-IN",
     voiceGender: "female",
     openingLine: "Hello beta?",
@@ -59,12 +59,38 @@ export const DEFAULT_PERSONAS: PersonaConfig[] = [
     displayName: "Didi",
     relationLabel: "Sister",
     phoneDisplay: "+91 97691 ••824",
-    avatarBg: "bg-stone-700",
+    avatarBg: "bg-[#8A4F3D]",
     language: "en-IN",
     voiceGender: "female",
     openingLine: "Hey, hello?",
     covertReassuranceLine:
       "Haan sun, no rush, main aur Vikram niche gate pe hi khade hain. Call pe hi reh jab tak tu andar nahi aati.",
+  },
+  {
+    id: "boss",
+    displayName: "Boss",
+    relationLabel: "Urgent Work",
+    phoneDisplay: "+91 98201 ••900",
+    avatarBg: "bg-[#4F5D6B]",
+    language: "en-IN",
+    voiceGender: "male",
+    openingLine: "Hey, sorry to call late — are you free for 5 minutes?",
+    covertReassuranceLine:
+      "Thanks for picking up quickly. Can you step out and check that client deck? Stay on the line while I walk you through it.",
+    isBailoutPreset: true,
+  },
+  {
+    id: "roommate",
+    displayName: "Roommate",
+    relationLabel: "Locked Out",
+    phoneDisplay: "+91 97680 ••314",
+    avatarBg: "bg-[#8C6A2F]",
+    language: "hi-IN",
+    voiceGender: "female",
+    openingLine: "Hey! Hello, sun raha hai?",
+    covertReassuranceLine:
+      "Yaar main ghar ke bahar khadi hoon, keys andar reh gayi. Tu kitni der mein nikal raha hai? Thoda baat karte reh.",
+    isBailoutPreset: true,
   },
 ];
 

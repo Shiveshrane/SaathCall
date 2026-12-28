@@ -79,20 +79,20 @@ export default function PersonaManager({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-zinc-800/90 bg-zinc-950/85 p-4">
+      <div className="rounded-2xl border border-[#F4EEE3]/[0.08] bg-[#151311] p-4">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-semibold text-zinc-100">
+            <h2 className="text-sm font-semibold text-[#F4EEE3]">
               Decoy Call Personas ({config.personas.length})
             </h2>
-            <p className="text-[11px] text-zinc-500">
+            <p className="text-[11px] text-[#6F685E]">
               Customize Mom, Dad, Didi or add anyone you want calling you.
             </p>
           </div>
           <button
             type="button"
             onClick={addPersona}
-            className="inline-flex items-center gap-1 rounded-xl bg-emerald-600/20 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-600/30"
+            className="inline-flex items-center gap-1 rounded-xl bg-[#E9A23B]/15 px-3 py-1.5 text-xs font-semibold text-[#E9A23B] transition hover:bg-[#E9A23B]/25"
           >
             <Plus className="h-3.5 w-3.5" />
             Add Persona
@@ -105,7 +105,7 @@ export default function PersonaManager({
             return (
               <div
                 key={persona.id}
-                className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/50"
+                className="overflow-hidden rounded-2xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18]/70"
               >
                 <div className="flex items-center justify-between gap-2 p-3">
                   <button
@@ -119,10 +119,10 @@ export default function PersonaManager({
                       <UserRound className="h-5 w-5" />
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-zinc-100">
+                      <p className="truncate text-sm font-semibold text-[#F4EEE3]">
                         {persona.displayName || "Unnamed Persona"}
                       </p>
-                      <p className="truncate text-[11px] text-zinc-400">
+                      <p className="truncate text-[11px] text-[#ABA396]">
                         {persona.relationLabel} • {persona.phoneDisplay}
                       </p>
                     </div>
@@ -132,7 +132,7 @@ export default function PersonaManager({
                     <button
                       type="button"
                       onClick={() => onTestCall(persona.id)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500"
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#E9A23B] text-[#1A1206] px-2.5 py-1.5 text-[11px] font-semibold  hover:brightness-105"
                     >
                       <PhoneCall className="h-3 w-3" />
                       Test
@@ -140,7 +140,7 @@ export default function PersonaManager({
                     <button
                       type="button"
                       onClick={() => setExpandedId(isOpen ? null : persona.id)}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-[#ABA396] hover:bg-[#2A2622]"
                       aria-label="Toggle persona editor"
                     >
                       {isOpen ? (
@@ -153,10 +153,10 @@ export default function PersonaManager({
                 </div>
 
                 {isOpen && (
-                  <div className="space-y-3 border-t border-zinc-800/80 bg-black/25 p-3.5">
+                  <div className="space-y-3 border-t border-[#F4EEE3]/[0.08]/80 bg-black/25 p-3.5">
                     <div className="grid grid-cols-2 gap-2.5">
                       <label className="block">
-                        <span className="text-[11px] text-zinc-400">Caller Name</span>
+                        <span className="text-[11px] text-[#ABA396]">Caller Name</span>
                         <input
                           type="text"
                           value={persona.displayName}
@@ -164,11 +164,11 @@ export default function PersonaManager({
                             updatePersona(persona.id, { displayName: e.target.value })
                           }
                           placeholder="Papa / Mom / Bhaiya"
-                          className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+                          className="mt-1 w-full rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] px-3 py-1.5 text-xs text-[#F4EEE3] focus:border-emerald-500/60 focus:outline-none"
                         />
                       </label>
                       <label className="block">
-                        <span className="text-[11px] text-zinc-400">Relation</span>
+                        <span className="text-[11px] text-[#ABA396]">Relation</span>
                         <input
                           type="text"
                           value={persona.relationLabel}
@@ -176,14 +176,14 @@ export default function PersonaManager({
                             updatePersona(persona.id, { relationLabel: e.target.value })
                           }
                           placeholder="Father / Friend"
-                          className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+                          className="mt-1 w-full rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] px-3 py-1.5 text-xs text-[#F4EEE3] focus:border-emerald-500/60 focus:outline-none"
                         />
                       </label>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2.5">
                       <label className="block">
-                        <span className="text-[11px] text-zinc-400">
+                        <span className="text-[11px] text-[#ABA396]">
                           Number Shown on Call Screen
                         </span>
                         <input
@@ -193,11 +193,11 @@ export default function PersonaManager({
                             updatePersona(persona.id, { phoneDisplay: e.target.value })
                           }
                           placeholder="+91 98204 ••118"
-                          className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+                          className="mt-1 w-full rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] px-3 py-1.5 text-xs text-[#F4EEE3] focus:border-emerald-500/60 focus:outline-none"
                         />
                       </label>
                       <label className="block">
-                        <span className="text-[11px] text-zinc-400">Voice Language</span>
+                        <span className="text-[11px] text-[#ABA396]">Voice Language</span>
                         <select
                           value={persona.language}
                           onChange={(e) =>
@@ -205,7 +205,7 @@ export default function PersonaManager({
                               language: e.target.value as SupportedLanguage,
                             })
                           }
-                          className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+                          className="mt-1 w-full rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] px-2.5 py-1.5 text-xs text-[#F4EEE3] focus:border-emerald-500/60 focus:outline-none"
                         >
                           {LANGUAGE_OPTIONS.map((l) => (
                             <option key={l.code} value={l.code}>
@@ -218,7 +218,7 @@ export default function PersonaManager({
 
                     <div className="grid grid-cols-2 gap-2.5">
                       <div>
-                        <span className="text-[11px] text-zinc-400">Voice Gender</span>
+                        <span className="text-[11px] text-[#ABA396]">Voice Gender</span>
                         <div className="mt-1 grid grid-cols-2 gap-1.5">
                           {(["female", "male"] as VoiceGender[]).map((g) => (
                             <button
@@ -227,8 +227,8 @@ export default function PersonaManager({
                               onClick={() => updatePersona(persona.id, { voiceGender: g })}
                               className={`rounded-lg border py-1.5 text-[11px] font-medium capitalize transition ${
                                 (persona.voiceGender ?? "female") === g
-                                  ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-300"
-                                  : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
+                                  ? "border-emerald-500/60 bg-[#E9A23B]/15 text-[#E9A23B]"
+                                  : "border-[#F4EEE3]/[0.08] bg-[#1E1B18] text-[#ABA396] hover:text-[#F4EEE3]"
                               }`}
                             >
                               {g}
@@ -238,7 +238,7 @@ export default function PersonaManager({
                       </div>
 
                       <div>
-                        <span className="text-[11px] text-zinc-400">Avatar Color</span>
+                        <span className="text-[11px] text-[#ABA396]">Avatar Color</span>
                         <div className="mt-2 flex items-center gap-2">
                           {AVATAR_COLORS.map((c) => (
                             <button
@@ -256,7 +256,7 @@ export default function PersonaManager({
                     </div>
 
                     <label className="block">
-                      <span className="text-[11px] text-zinc-400">
+                      <span className="text-[11px] text-[#ABA396]">
                         Opening Line (what they say first)
                       </span>
                       <input
@@ -265,7 +265,7 @@ export default function PersonaManager({
                         onChange={(e) =>
                           updatePersona(persona.id, { openingLine: e.target.value })
                         }
-                        className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+                        className="mt-1 w-full rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] px-3 py-1.5 text-xs text-[#F4EEE3] focus:border-emerald-500/60 focus:outline-none"
                       />
                     </label>
 
@@ -292,7 +292,7 @@ export default function PersonaManager({
         type="button"
         onClick={() => onSave(config)}
         disabled={isSaving}
-        className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-emerald-600 py-3 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-60"
+        className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-[#E9A23B] text-[#1A1206] py-3 text-xs font-semibold  transition hover:brightness-105 disabled:opacity-60"
       >
         <Save className="h-4 w-4" />
         {isSaving ? "Saving Personas..." : "Save Personas On Device"}

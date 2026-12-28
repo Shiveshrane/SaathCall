@@ -46,20 +46,20 @@ export default function FakeAppShortcutBuilder({
   return (
     <div className="space-y-4">
       {/* Intro Card */}
-      <div className="rounded-2xl border border-zinc-800/90 bg-zinc-950/85 p-4">
+      <div className="rounded-2xl border border-[#F4EEE3]/[0.08] bg-[#151311] p-4">
         <div className="flex items-start gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#A9BED1]/15 text-[#A9BED1]">
             <Smartphone className="h-4 w-4" />
           </span>
           <div>
-            <h2 className="text-sm font-semibold text-zinc-100">
+            <h2 className="text-sm font-semibold text-[#F4EEE3]">
               Outside-App Disguised Shortcut
             </h2>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
+            <p className="mt-0.5 text-[11px] leading-relaxed text-[#ABA396]">
               Install an innocent-looking app (like{" "}
-              <span className="text-zinc-200">Calculator</span>,{" "}
-              <span className="text-zinc-200">Quick Notes</span>, or{" "}
-              <span className="text-zinc-200">Daily Journal</span>) directly onto your
+              <span className="text-[#F4EEE3]">Calculator</span>,{" "}
+              <span className="text-[#F4EEE3]">Quick Notes</span>, or{" "}
+              <span className="text-[#F4EEE3]">Daily Journal</span>) directly onto your
               phone&apos;s home screen / app menu — completely outside SaathCall.
             </p>
           </div>
@@ -76,8 +76,8 @@ export default function FakeAppShortcutBuilder({
                 onClick={() => updateShortcut({ appId: app.id as DisguiseAppId })}
                 className={`relative flex flex-col items-center rounded-2xl border p-3 text-center transition ${
                   selected
-                    ? "border-emerald-500/60 bg-emerald-500/10"
-                    : "border-zinc-800 bg-zinc-900/50 hover:border-zinc-700"
+                    ? "border-emerald-500/60 bg-[#E9A23B]/12"
+                    : "border-[#F4EEE3]/[0.08] bg-[#1E1B18]/70 hover:border-[#F4EEE3]/15"
                 }`}
               >
                 {selected && (
@@ -91,10 +91,10 @@ export default function FakeAppShortcutBuilder({
                   alt={app.appName}
                   className="h-12 w-12 rounded-2xl shadow-md"
                 />
-                <p className="mt-2 text-xs font-semibold text-zinc-100">
+                <p className="mt-2 text-xs font-semibold text-[#F4EEE3]">
                   {app.shortName}
                 </p>
-                <p className="mt-0.5 text-[10px] text-zinc-500">App Menu Icon</p>
+                <p className="mt-0.5 text-[10px] text-[#6F685E]">App Menu Icon</p>
               </button>
             );
           })}
@@ -102,7 +102,7 @@ export default function FakeAppShortcutBuilder({
       </div>
 
       {/* Fail-to-Open Toggle & Behavior */}
-      <div className="space-y-3 rounded-2xl border border-zinc-800/90 bg-zinc-950/85 p-4">
+      <div className="space-y-3 rounded-2xl border border-[#F4EEE3]/[0.08] bg-[#151311] p-4">
         <button
           type="button"
           onClick={() =>
@@ -111,12 +111,12 @@ export default function FakeAppShortcutBuilder({
           className="flex w-full items-start justify-between gap-3 text-left"
         >
           <div className="flex items-start gap-2.5">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#E9A23B]" />
             <div>
-              <p className="text-sm font-semibold text-zinc-100">
+              <p className="text-sm font-semibold text-[#F4EEE3]">
                 Fail-to-Open Retry Confirmation
               </p>
-              <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
+              <p className="mt-0.5 text-[11px] leading-relaxed text-[#ABA396]">
                 {shortcut.failToOpenEnabled
                   ? `Opening ${activeMeta.appName} shows a realistic "Failed to open" dialog with Cancel & Retry. Tapping Retry again acts as your silent confirmation to start the decoy call.`
                   : `Opening ${activeMeta.appName} launches a working fake app. ${activeMeta.workingTriggerHint}.`}
@@ -140,7 +140,7 @@ export default function FakeAppShortcutBuilder({
         {/* Caller & Timing */}
         <div className="grid grid-cols-2 gap-3 pt-1">
           <label className="block">
-            <span className="text-[11px] font-medium text-zinc-400">
+            <span className="text-[11px] font-medium text-[#ABA396]">
               Who Calls You
             </span>
             <select
@@ -148,7 +148,7 @@ export default function FakeAppShortcutBuilder({
               onChange={(e) =>
                 updateShortcut({ defaultPersonaId: e.target.value })
               }
-              className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+              className="mt-1 w-full rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] px-3 py-2 text-xs text-[#F4EEE3] focus:border-emerald-500/60 focus:outline-none"
             >
               {config.personas.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -159,7 +159,7 @@ export default function FakeAppShortcutBuilder({
           </label>
 
           <label className="block">
-            <span className="text-[11px] font-medium text-zinc-400">
+            <span className="text-[11px] font-medium text-[#ABA396]">
               When Triggered
             </span>
             <select
@@ -169,7 +169,7 @@ export default function FakeAppShortcutBuilder({
                   triggerTiming: e.target.value as DisguiseTriggerTiming,
                 })
               }
-              className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+              className="mt-1 w-full rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] px-3 py-2 text-xs text-[#F4EEE3] focus:border-emerald-500/60 focus:outline-none"
             >
               <option value="random_1_10s">Ring in 1–10s (Random)</option>
               <option value="instant">Start Call Instantly</option>
@@ -178,19 +178,19 @@ export default function FakeAppShortcutBuilder({
         </div>
 
         {/* Visual Mini Preview */}
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3">
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-300">
+        <div className="rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] p-3">
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#E9A23B]">
             <Sparkles className="h-3.5 w-3.5" />
             <span>How your phone menu shortcut works</span>
           </div>
-          <ol className="mt-2 space-y-1 text-[11px] text-zinc-400">
+          <ol className="mt-2 space-y-1 text-[11px] text-[#ABA396]">
             <li>
-              1. Open <code className="text-zinc-200">{activeMeta.routePath}</code> in
-              Android Chrome &amp; tap <strong className="text-zinc-200">Add to Home screen</strong>.
+              1. Open <code className="text-[#F4EEE3]">{activeMeta.routePath}</code> in
+              Android Chrome &amp; tap <strong className="text-[#F4EEE3]">Add to Home screen</strong>.
             </li>
             <li>
               2. Your phone now shows an icon named{" "}
-              <strong className="text-zinc-200">{activeMeta.appName}</strong> completely
+              <strong className="text-[#F4EEE3]">{activeMeta.appName}</strong> completely
               separate from SaathCall.
             </li>
             <li>
@@ -205,7 +205,7 @@ export default function FakeAppShortcutBuilder({
         <div className="flex gap-2 pt-1">
           <Link
             href={activeMeta.routePath}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-500"
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#E9A23B] text-[#1A1206] px-4 py-2.5 text-xs font-semibold  transition hover:brightness-105"
           >
             Open &amp; Test {activeMeta.appName}
             <ExternalLink className="h-3.5 w-3.5" />
@@ -214,7 +214,7 @@ export default function FakeAppShortcutBuilder({
             type="button"
             onClick={() => onSave(config)}
             disabled={isSaving}
-            className="inline-flex items-center justify-center gap-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-2.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+            className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#F4EEE3]/15 bg-[#1E1B18] px-3.5 py-2.5 text-xs font-medium text-[#F4EEE3] hover:bg-[#2A2622]"
           >
             <Save className="h-3.5 w-3.5" />
             Save

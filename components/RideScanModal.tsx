@@ -85,24 +85,24 @@ export default function RideScanModal({
       aria-modal="true"
       aria-label="Scan Ride or Plate"
     >
-      <div className="w-full max-w-md rounded-3xl border border-zinc-800 bg-[#0d1017] p-5 text-zinc-100 shadow-2xl">
+      <div className="w-full max-w-md rounded-3xl border border-[#F4EEE3]/[0.08] bg-[#0d1017] p-5 text-[#F4EEE3] shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-1.5">
-              <Car className="h-4 w-4 text-sky-400" />
+              <Car className="h-4 w-4 text-[#A9BED1]" />
               <h2 className="text-base font-semibold text-white">
                 Scan Ride / Auto Plate
               </h2>
             </div>
-            <p className="mt-0.5 text-[11px] text-zinc-400">
-              Powered by <span className="text-sky-300">Sarvam Document AI</span> — zero typing.
+            <p className="mt-0.5 text-[11px] text-[#ABA396]">
+              Powered by <span className="text-[#A9BED1]">Sarvam Document AI</span> — zero typing.
               Image is discarded immediately after extraction.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1E1B18] text-[#ABA396] hover:bg-[#2A2622] hover:text-white"
             aria-label="Close"
           >
             <X className="h-4 w-4" />
@@ -132,9 +132,9 @@ export default function RideScanModal({
             type="button"
             disabled={busy}
             onClick={() => cameraInputRef.current?.click()}
-            className="flex flex-col items-center gap-1.5 rounded-2xl border border-zinc-800 bg-zinc-900/90 px-3 py-4 text-xs font-semibold text-zinc-100 transition hover:border-sky-500/40 hover:bg-zinc-900 disabled:opacity-50"
+            className="flex flex-col items-center gap-1.5 rounded-2xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] px-3 py-4 text-xs font-semibold text-[#F4EEE3] transition hover:border-[#A9BED1]/35 hover:bg-[#1E1B18] disabled:opacity-50"
           >
-            <Camera className="h-5 w-5 text-sky-400" />
+            <Camera className="h-5 w-5 text-[#A9BED1]" />
             <span>Snap Plate Photo</span>
           </button>
 
@@ -142,9 +142,9 @@ export default function RideScanModal({
             type="button"
             disabled={busy}
             onClick={() => fileInputRef.current?.click()}
-            className="flex flex-col items-center gap-1.5 rounded-2xl border border-zinc-800 bg-zinc-900/90 px-3 py-4 text-xs font-semibold text-zinc-100 transition hover:border-sky-500/40 hover:bg-zinc-900 disabled:opacity-50"
+            className="flex flex-col items-center gap-1.5 rounded-2xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] px-3 py-4 text-xs font-semibold text-[#F4EEE3] transition hover:border-[#A9BED1]/35 hover:bg-[#1E1B18] disabled:opacity-50"
           >
-            <Upload className="h-5 w-5 text-emerald-400" />
+            <Upload className="h-5 w-5 text-[#E9A23B]" />
             <span>Uber / Ola Screenshot</span>
           </button>
         </div>
@@ -156,14 +156,14 @@ export default function RideScanModal({
           onClick={() => {
             void submitScan(null, true);
           }}
-          className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 py-2.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-50"
+          className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#E9A23B]/30 bg-[#E9A23B]/12 py-2.5 text-xs font-semibold text-[#E9A23B] transition hover:brightness-105/20 disabled:opacity-50"
         >
           <Sparkles className="h-3.5 w-3.5" />
           Try Sample Uber Screenshot (0 Credits)
         </button>
 
         {busy && (
-          <div className="mt-4 flex items-center justify-center gap-2 rounded-2xl border border-sky-500/30 bg-sky-950/25 py-3 text-xs text-sky-200">
+          <div className="mt-4 flex items-center justify-center gap-2 rounded-2xl border border-[#A9BED1]/30 bg-sky-950/25 py-3 text-xs text-sky-200">
             <Loader2 className="h-4 w-4 animate-spin" />
             <span>
               {mockMode
@@ -181,53 +181,53 @@ export default function RideScanModal({
 
         {/* Extracted Ephemeral Ride Card */}
         {currentRide && (
-          <div className="mt-4 space-y-2.5 rounded-2xl border border-emerald-500/35 bg-emerald-950/20 p-3.5">
+          <div className="mt-4 space-y-2.5 rounded-2xl border border-[#E9A23B]/30 bg-[#E9A23B]/10 p-3.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#E9A23B]">
                 <CheckCircle2 className="h-4 w-4" />
                 Attached to Active Trip
               </span>
-              <span className="rounded-full bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-zinc-400">
+              <span className="rounded-full bg-[#1E1B18] px-2 py-0.5 font-mono text-[10px] text-[#ABA396]">
                 {currentRide.source === "document-ai"
                   ? "Document AI"
                   : "Sample (0 Credits)"}
               </span>
             </div>
 
-            <div className="space-y-1.5 text-xs text-zinc-200">
+            <div className="space-y-1.5 text-xs text-[#F4EEE3]">
               <p className="flex items-center gap-2">
-                <Car className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                <Car className="h-3.5 w-3.5 shrink-0 text-[#A9BED1]" />
                 <span className="font-mono font-semibold text-white">
                   {currentRide.vehicleNumber}
                 </span>
                 {currentRide.vehicleType && (
-                  <span className="truncate text-zinc-400">
+                  <span className="truncate text-[#ABA396]">
                     • {currentRide.vehicleType}
                   </span>
                 )}
               </p>
               {currentRide.vehicleDescription && (
-                <p className="text-[11px] leading-relaxed text-zinc-300">
+                <p className="text-[11px] leading-relaxed text-[#D6CEC0]">
                   {currentRide.vehicleDescription}
                 </p>
               )}
               {currentRide.driverName && currentRide.driverName !== "Not listed" && (
-                <p className="flex items-center gap-2 text-zinc-300">
-                  <UserRound className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                <p className="flex items-center gap-2 text-[#D6CEC0]">
+                  <UserRound className="h-3.5 w-3.5 shrink-0 text-[#ABA396]" />
                   <span>Driver: {currentRide.driverName}</span>
                 </p>
               )}
               {currentRide.dropLocation && (
-                <p className="flex items-center gap-2 text-zinc-300">
-                  <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                <p className="flex items-center gap-2 text-[#D6CEC0]">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-[#E9A23B]" />
                   <span className="truncate">Drop: {currentRide.dropLocation}</span>
                 </p>
               )}
             </div>
 
-            <div className="flex items-center justify-between border-t border-emerald-500/20 pt-2.5">
-              <span className="inline-flex items-center gap-1 text-[10px] text-zinc-400">
-                <ShieldCheck className="h-3 w-3 text-emerald-400" />
+            <div className="flex items-center justify-between border-t border-[#E9A23B]/20 pt-2.5">
+              <span className="inline-flex items-center gap-1 text-[10px] text-[#ABA396]">
+                <ShieldCheck className="h-3 w-3 text-[#E9A23B]" />
                 Auto-clears on Safe-End
               </span>
               <button
@@ -242,7 +242,7 @@ export default function RideScanModal({
           </div>
         )}
 
-        <p className="mt-4 text-center text-[10px] text-zinc-500">
+        <p className="mt-4 text-center text-[10px] text-[#6F685E]">
           {mockMode
             ? "Mock Mode ON (0 credits) — switch Home toggle to Live Sarvam AI to scan real photos."
             : "Live Sarvam Document AI active — original photo is never stored."}

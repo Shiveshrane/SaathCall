@@ -227,19 +227,19 @@ export default function FamilyCircleManager({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       {/* Section 1: Your Profile & Safety PIN */}
-      <div className="space-y-3 rounded-2xl border border-zinc-800/90 bg-zinc-950/85 p-4">
+      <div className="space-y-3 rounded-2xl border border-[#F4EEE3]/[0.08] bg-[#151311] p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Shield className="h-4 w-4 text-emerald-400" />
-            <h2 className="text-sm font-semibold text-zinc-100">
+            <Shield className="h-4 w-4 text-[#E9A23B]" />
+            <h2 className="text-sm font-semibold text-[#F4EEE3]">
               Your Profile &amp; Safety PIN
             </h2>
           </div>
           <span
             className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
               saveState === "saved"
-                ? "bg-emerald-500/15 text-emerald-300"
-                : "bg-amber-500/15 text-amber-300"
+                ? "bg-[#E9A23B]/15 text-[#E9A23B]"
+                : "bg-[#D9826A]/15 text-[#E9A23B]"
             }`}
           >
             {saveState === "saved"
@@ -250,23 +250,23 @@ export default function FamilyCircleManager({
           </span>
         </div>
 
-        <p className="text-[11px] text-zinc-500">
+        <p className="text-[11px] text-[#6F685E]">
           Saved strictly on your phone ({localDbBackend === "indexeddb" ? "IndexedDB" : "local"}). Your name &amp; persona details are passed as context during decoy calls.
         </p>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="block">
-            <span className="text-[11px] font-medium text-zinc-400">Your Name</span>
+            <span className="text-[11px] font-medium text-[#ABA396]">Your Name</span>
             <input
               type="text"
               value={config.riderName}
               onChange={(e) => updateField("riderName", e.target.value)}
               placeholder="Enter your name"
-              className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
+              className="mt-1 w-full rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] px-3 py-2 text-sm text-[#F4EEE3] placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
             />
           </label>
           <label className="block">
-            <span className="text-[11px] font-medium text-zinc-400">
+            <span className="text-[11px] font-medium text-[#ABA396]">
               Your Phone Number
             </span>
             <input
@@ -274,14 +274,14 @@ export default function FamilyCircleManager({
               value={config.riderPhone}
               onChange={(e) => updateField("riderPhone", e.target.value)}
               placeholder="+91 98200 11223"
-              className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
+              className="mt-1 w-full rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] px-3 py-2 text-sm text-[#F4EEE3] placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
             />
           </label>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
-            <span className="text-[11px] font-medium text-zinc-400">
+            <span className="text-[11px] font-medium text-[#ABA396]">
               4-Digit Safe-End PIN
             </span>
             <div className="relative mt-1">
@@ -294,12 +294,12 @@ export default function FamilyCircleManager({
                   updateField("safeEndPin", e.target.value.replace(/\D/g, "").slice(0, 4))
                 }
                 placeholder="2580"
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 py-2 pl-3 pr-9 text-sm tracking-[0.28em] text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+                className="w-full rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] py-2 pl-3 pr-9 text-sm tracking-[0.28em] text-[#F4EEE3] focus:border-emerald-500/60 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowPin((v) => !v)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#ABA396] hover:text-[#F4EEE3]"
                 aria-label="Toggle PIN visibility"
               >
                 {showPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -308,13 +308,13 @@ export default function FamilyCircleManager({
           </label>
 
           <label className="block">
-            <span className="text-[11px] font-medium text-zinc-400">Language</span>
+            <span className="text-[11px] font-medium text-[#ABA396]">Language</span>
             <select
               value={config.preferredLanguage}
               onChange={(e) =>
                 updateField("preferredLanguage", e.target.value as SupportedLanguage)
               }
-              className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+              className="mt-1 w-full rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] px-3 py-2 text-sm text-[#F4EEE3] focus:border-emerald-500/60 focus:outline-none"
             >
               {LANGUAGE_OPTIONS.map((lang) => (
                 <option key={lang.code} value={lang.code}>
@@ -326,9 +326,9 @@ export default function FamilyCircleManager({
         </div>
 
         {/* Private Family Map Code */}
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-3">
+        <div className="rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] p-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-medium text-zinc-400">
+            <span className="text-[11px] font-medium text-[#ABA396]">
               Private Family Map Code
             </span>
             <div className="flex items-center gap-1.5">
@@ -336,12 +336,12 @@ export default function FamilyCircleManager({
                 type="text"
                 value={config.circleCode}
                 onChange={(e) => updateField("circleCode", e.target.value)}
-                className="w-32 rounded-lg border border-zinc-800 bg-black/50 px-2 py-0.5 text-right font-mono text-xs text-emerald-300 focus:border-emerald-500/60 focus:outline-none"
+                className="w-32 rounded-lg border border-[#F4EEE3]/[0.08] bg-black/50 px-2 py-0.5 text-right font-mono text-xs text-[#E9A23B] focus:border-emerald-500/60 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={regenerateCodeFromName}
-                className="flex h-6 w-6 items-center justify-center rounded-md border border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                className="flex h-6 w-6 items-center justify-center rounded-md border border-[#F4EEE3]/15 bg-[#2A2622] text-[#D6CEC0] hover:bg-zinc-700"
                 title="Generate new map code from your name"
               >
                 <RefreshCw className="h-3 w-3" />
@@ -349,22 +349,22 @@ export default function FamilyCircleManager({
             </div>
           </div>
           <div className="mt-2 flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-lg bg-black/50 px-2.5 py-1.5 text-xs text-zinc-300">
+            <code className="min-w-0 flex-1 truncate rounded-lg bg-black/50 px-2.5 py-1.5 text-xs text-[#D6CEC0]">
               {sharePath}
             </code>
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#F4EEE3]/15 bg-[#2A2622] text-[#F4EEE3] hover:bg-zinc-700"
               title="Copy link"
             >
-              {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? <Check className="h-3.5 w-3.5 text-[#E9A23B]" /> : <Copy className="h-3.5 w-3.5" />}
             </button>
             <a
               href={sharePath}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E9A23B]/30 bg-[#E9A23B]/12 px-2.5 text-xs font-medium text-[#E9A23B] hover:brightness-105/20"
             >
               Open
               <ExternalLink className="h-3 w-3" />
@@ -374,11 +374,11 @@ export default function FamilyCircleManager({
       </div>
 
       {/* Section 2: Trusted Family Members */}
-      <div className="space-y-3 rounded-2xl border border-zinc-800/90 bg-zinc-950/85 p-4">
+      <div className="space-y-3 rounded-2xl border border-[#F4EEE3]/[0.08] bg-[#151311] p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Users className="h-4 w-4 text-emerald-400" />
-            <h2 className="text-sm font-semibold text-zinc-100">
+            <Users className="h-4 w-4 text-[#E9A23B]" />
+            <h2 className="text-sm font-semibold text-[#F4EEE3]">
               Trusted Family Members ({config.contacts.length})
             </h2>
           </div>
@@ -387,15 +387,15 @@ export default function FamilyCircleManager({
               type="button"
               onClick={handleTestWhatsApp}
               disabled={testingWa || config.contacts.length === 0}
-              className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#F4EEE3]/15 bg-[#1E1B18] px-2.5 py-1 text-[11px] font-medium text-[#F4EEE3] hover:bg-[#2A2622] disabled:opacity-50"
             >
-              <Send className="h-3 w-3 text-emerald-400" />
+              <Send className="h-3 w-3 text-[#E9A23B]" />
               {testingWa ? "Sending..." : "Test Alert"}
             </button>
             <button
               type="button"
               onClick={addContact}
-              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-600/30"
+              className="inline-flex items-center gap-1 rounded-lg bg-[#E9A23B]/15 px-2.5 py-1 text-[11px] font-semibold text-[#E9A23B] hover:bg-[#E9A23B]/25"
             >
               <Plus className="h-3 w-3" />
               Add
@@ -404,21 +404,21 @@ export default function FamilyCircleManager({
         </div>
 
         {waTestResult && (
-          <p className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-200">
+          <p className="rounded-xl border border-emerald-500/25 bg-[#E9A23B]/12 px-3 py-2 text-[11px] text-[#F4EEE3]">
             {waTestResult}
           </p>
         )}
 
         {/* Clear Telegram Onboarding Guide for New Users */}
         <div className="rounded-xl border border-sky-500/25 bg-sky-950/20 p-3">
-          <p className="text-[11px] font-semibold text-sky-300">
+          <p className="text-[11px] font-semibold text-[#A9BED1]">
             1-Time Telegram Setup (for Instant Alerts)
           </p>
-          <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+          <p className="mt-1 text-[11px] leading-relaxed text-[#ABA396]">
             Each family member needs Telegram installed and has their own unique Chat ID:
             ask them to open{" "}
-            <span className="font-mono text-zinc-200">@{botUsername}</span>, tap{" "}
-            <strong className="text-zinc-200">Start</strong>, and share the number it
+            <span className="font-mono text-[#F4EEE3]">@{botUsername}</span>, tap{" "}
+            <strong className="text-[#F4EEE3]">Start</strong>, and share the number it
             replies with — then paste it below.
           </p>
           <div className="mt-2.5 flex flex-wrap gap-2">
@@ -426,7 +426,7 @@ export default function FamilyCircleManager({
               href={botUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 rounded-lg border border-sky-500/35 bg-sky-500/15 px-2.5 py-1.5 text-[11px] font-medium text-sky-200 hover:bg-sky-500/25"
+              className="inline-flex items-center gap-1 rounded-lg border border-sky-500/35 bg-[#A9BED1]/15 px-2.5 py-1.5 text-[11px] font-medium text-sky-200 hover:bg-sky-500/25"
             >
               Open @{botUsername}
               <ExternalLink className="h-3 w-3" />
@@ -434,11 +434,11 @@ export default function FamilyCircleManager({
             <button
               type="button"
               onClick={handleShareBotInvite}
-              className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#F4EEE3]/15 bg-[#1E1B18] px-2.5 py-1.5 text-[11px] font-medium text-[#F4EEE3] hover:bg-[#2A2622]"
             >
               {inviteCopied ? (
                 <>
-                  <Check className="h-3 w-3 text-emerald-400" />
+                  <Check className="h-3 w-3 text-[#E9A23B]" />
                   Invite Copied
                 </>
               ) : (
@@ -455,7 +455,7 @@ export default function FamilyCircleManager({
           {config.contacts.map((contact) => (
             <div
               key={contact.id}
-              className="rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-3"
+              className="rounded-xl border border-[#F4EEE3]/[0.08]/80 bg-[#1E1B18]/70 p-3"
             >
               <div className="grid grid-cols-12 gap-2">
                 <input
@@ -463,14 +463,14 @@ export default function FamilyCircleManager({
                   value={contact.name}
                   onChange={(e) => updateContact(contact.id, { name: e.target.value })}
                   placeholder="Name (e.g. Rajesh)"
-                  className="col-span-5 rounded-lg border border-zinc-800 bg-black/40 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
+                  className="col-span-5 rounded-lg border border-[#F4EEE3]/[0.08] bg-black/40 px-2.5 py-1.5 text-xs text-[#F4EEE3] placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
                 />
                 <input
                   type="text"
                   value={contact.relation}
                   onChange={(e) => updateContact(contact.id, { relation: e.target.value })}
                   placeholder="Relation"
-                  className="col-span-3 rounded-lg border border-zinc-800 bg-black/40 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
+                  className="col-span-3 rounded-lg border border-[#F4EEE3]/[0.08] bg-black/40 px-2.5 py-1.5 text-xs text-[#F4EEE3] placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
                 />
                 <select
                   value={contact.preferredLanguage}
@@ -479,7 +479,7 @@ export default function FamilyCircleManager({
                       preferredLanguage: e.target.value as SupportedLanguage,
                     })
                   }
-                  className="col-span-3 rounded-lg border border-zinc-800 bg-black/40 px-1.5 py-1.5 text-[11px] text-zinc-200 focus:border-emerald-500/60 focus:outline-none"
+                  className="col-span-3 rounded-lg border border-[#F4EEE3]/[0.08] bg-black/40 px-1.5 py-1.5 text-[11px] text-[#F4EEE3] focus:border-emerald-500/60 focus:outline-none"
                 >
                   {LANGUAGE_OPTIONS.map((l) => (
                     <option key={l.code} value={l.code}>
@@ -490,7 +490,7 @@ export default function FamilyCircleManager({
                 <button
                   type="button"
                   onClick={() => removeContact(contact.id)}
-                  className="col-span-1 flex items-center justify-center rounded-lg text-zinc-500 transition hover:bg-zinc-800 hover:text-rose-400"
+                  className="col-span-1 flex items-center justify-center rounded-lg text-[#6F685E] transition hover:bg-[#2A2622] hover:text-rose-400"
                   aria-label="Remove contact"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -504,7 +504,7 @@ export default function FamilyCircleManager({
                     updateContact(contact.id, { whatsappNumber: e.target.value })
                   }
                   placeholder="Phone / WhatsApp (+91...)"
-                  className="w-full rounded-lg border border-zinc-800 bg-black/40 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
+                  className="w-full rounded-lg border border-[#F4EEE3]/[0.08] bg-black/40 px-2.5 py-1.5 text-xs text-[#F4EEE3] placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
                 />
                 <input
                   type="text"
@@ -516,7 +516,7 @@ export default function FamilyCircleManager({
                     })
                   }
                   placeholder="Telegram Chat ID (from /start)"
-                  className="w-full rounded-lg border border-zinc-800 bg-black/40 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
+                  className="w-full rounded-lg border border-[#F4EEE3]/[0.08] bg-black/40 px-2.5 py-1.5 text-xs text-[#F4EEE3] placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
                 />
               </div>
             </div>
@@ -525,15 +525,15 @@ export default function FamilyCircleManager({
       </div>
 
       {/* Section 3: Secret Catchphrases (Min 2, Add Unlimited) */}
-      <div className="space-y-3 rounded-2xl border border-zinc-800/90 bg-zinc-950/85 p-4">
+      <div className="space-y-3 rounded-2xl border border-[#F4EEE3]/[0.08] bg-[#151311] p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <KeyRound className="h-4 w-4 text-emerald-400" />
+            <KeyRound className="h-4 w-4 text-[#E9A23B]" />
             <div>
-              <h2 className="text-sm font-semibold text-zinc-100">
+              <h2 className="text-sm font-semibold text-[#F4EEE3]">
                 Secret Catchphrases ({config.catchphrases.length})
               </h2>
-              <p className="text-[11px] text-zinc-500">
+              <p className="text-[11px] text-[#6F685E]">
                 Minimum 2 phrases — say any one during a call or standby to trigger SOS.
               </p>
             </div>
@@ -541,7 +541,7 @@ export default function FamilyCircleManager({
           <button
             type="button"
             onClick={() => setShowCatchphrases((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#F4EEE3]/[0.08] bg-[#1E1B18] px-2 py-1 text-[11px] text-[#D6CEC0] hover:bg-[#2A2622]"
           >
             {showCatchphrases ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
             {showCatchphrases ? "Hide" : "Show"}
@@ -551,7 +551,7 @@ export default function FamilyCircleManager({
         <div className="space-y-2">
           {config.catchphrases.map((phrase, idx) => (
             <div key={idx} className="flex items-center gap-2">
-              <span className="w-6 shrink-0 text-center font-mono text-[11px] text-zinc-500">
+              <span className="w-6 shrink-0 text-center font-mono text-[11px] text-[#6F685E]">
                 #{idx + 1}
               </span>
               <input
@@ -565,13 +565,13 @@ export default function FamilyCircleManager({
                       ? "e.g. chai thandi ho rahi hai"
                       : "Add another innocent phrase..."
                 }
-                className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
+                className="flex-1 rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] px-3 py-2 text-sm text-[#F4EEE3] placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => removeCatchphrase(idx)}
                 disabled={config.catchphrases.length <= 2}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-400 transition hover:text-rose-400 disabled:opacity-30"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] text-[#ABA396] transition hover:text-rose-400 disabled:opacity-30"
                 title={
                   config.catchphrases.length <= 2
                     ? "Minimum 2 catchphrases required"
@@ -587,7 +587,7 @@ export default function FamilyCircleManager({
         <button
           type="button"
           onClick={addCatchphrase}
-          className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-zinc-700 bg-zinc-900/40 py-2 text-xs font-medium text-zinc-300 transition hover:border-emerald-500/50 hover:text-emerald-300"
+          className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#F4EEE3]/15 bg-[#1E1B18]/40 py-2 text-xs font-medium text-[#D6CEC0] transition hover:border-emerald-500/50 hover:text-[#E9A23B]"
         >
           <Plus className="h-3.5 w-3.5" />
           Add Another Catchphrase
@@ -595,19 +595,19 @@ export default function FamilyCircleManager({
       </div>
 
       {formError && (
-        <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-300">
+        <p className="rounded-xl border border-[#D9826A]/30 bg-amber-500/10 px-3.5 py-2 text-xs text-[#E9A23B]">
           {formError}
         </p>
       )}
 
-      <div className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-800/80 bg-zinc-950 p-3.5">
-        <p className="text-[11px] text-zinc-400">
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#F4EEE3]/[0.08]/80 bg-[#151311] p-3.5">
+        <p className="text-[11px] text-[#ABA396]">
           {saveMessage || "All settings stay privately on your phone."}
         </p>
         <button
           type="submit"
           disabled={isSaving}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-60"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#E9A23B] text-[#1A1206] px-4 py-2 text-xs font-semibold  transition hover:brightness-105 disabled:opacity-60"
         >
           <Save className="h-3.5 w-3.5" />
           {isSaving ? "Saving..." : "Save On Device"}

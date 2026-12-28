@@ -57,11 +57,11 @@ export default function SafeEndPinModal({
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 px-5 backdrop-blur-sm">
-      <div className="w-full max-w-xs rounded-3xl border border-zinc-800 bg-[#11131a] p-5 shadow-2xl">
+      <div className="w-full max-w-xs rounded-[32px] border border-[#F4EEE3]/15 bg-[#151311] p-6 shadow-2xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-emerald-400" />
-            <h2 className="text-sm font-semibold text-zinc-100">
+            <ShieldCheck className="h-4 w-4 text-[#E9A23B]" />
+            <h2 className="text-sm font-semibold text-[#F4EEE3]">
               Enter Safe-End PIN
             </h2>
           </div>
@@ -72,14 +72,14 @@ export default function SafeEndPinModal({
               setError(null);
               onClose();
             }}
-            className="flex h-7 w-7 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-[#ABA396] hover:bg-[#2A2622] hover:text-[#F4EEE3]"
             aria-label="Close PIN modal"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <p className="mt-1.5 text-xs text-zinc-400">
+        <p className="mt-1.5 text-xs text-[#ABA396]">
           Live GPS tracking stays active until you enter your 4-digit Safe-End PIN.
         </p>
 
@@ -90,24 +90,24 @@ export default function SafeEndPinModal({
               key={i}
               className={`h-3.5 w-3.5 rounded-full border transition ${
                 i < entered.length
-                  ? "border-emerald-400 bg-emerald-400"
-                  : "border-zinc-600 bg-transparent"
+                  ? "border-[#E9A23B] bg-[#E9A23B]"
+                  : "border-[#6F685E] bg-transparent"
               }`}
             />
           ))}
         </div>
 
         {error && (
-          <p className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-center text-[11px] text-amber-300">
+          <p className="mb-3 rounded-xl border border-[#D9826A]/30 bg-amber-500/10 px-3 py-1.5 text-center text-[11px] text-[#E9A23B]">
             {error}
           </p>
         )}
 
         {/* Numeric Pad */}
-        <div className="grid grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-3 justify-items-center gap-3">
           {PAD_KEYS.map((key, idx) => {
             if (key === "") {
-              return <div key={`empty-${idx}`} />;
+              return <div key={`empty-${idx}`} className="h-16 w-16" />;
             }
             if (key === "del") {
               return (
@@ -115,7 +115,7 @@ export default function SafeEndPinModal({
                   key="del"
                   type="button"
                   onClick={handleDelete}
-                  className="flex h-12 items-center justify-center rounded-2xl bg-zinc-900 text-zinc-300 transition active:scale-95 hover:bg-zinc-800"
+                  className="flex h-16 w-16 items-center justify-center rounded-full border border-[#F4EEE3]/[0.08] bg-[#F4EEE3]/[0.075] text-[#F4EEE3] transition active:scale-95 hover:bg-[#F4EEE3]/15"
                   aria-label="Delete digit"
                 >
                   <Delete className="h-5 w-5" />
@@ -128,7 +128,7 @@ export default function SafeEndPinModal({
                 type="button"
                 onClick={() => handleDigit(key)}
                 disabled={submitting}
-                className="flex h-12 items-center justify-center rounded-2xl bg-zinc-900 text-lg font-semibold text-zinc-100 transition active:scale-95 hover:bg-zinc-800"
+                className="flex h-16 w-16 items-center justify-center rounded-full border border-[#F4EEE3]/[0.08] bg-[#F4EEE3]/[0.075] text-2xl font-medium text-[#F4EEE3] transition active:scale-95 hover:bg-[#F4EEE3]/15"
               >
                 {key}
               </button>
