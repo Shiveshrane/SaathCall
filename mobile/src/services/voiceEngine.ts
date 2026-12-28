@@ -309,7 +309,7 @@ export class HybridVoiceSession {
   setHeld(held: boolean): void {
     this.isHeld = held;
     if (this.player) {
-      this.player.volume = held ? 0 : this.isSpeaker ? 1 : 0.25;
+      this.player.volume = held ? 0 : 1.0;
     }
     if (this.nativeAgent?.isConnected()) {
       if (this.isMuted || held) this.nativeAgent.mute();
@@ -320,7 +320,7 @@ export class HybridVoiceSession {
   setSpeaker(speaker: boolean): void {
     this.isSpeaker = speaker;
     if (this.player && !this.isHeld) {
-      this.player.volume = speaker ? 1 : 0.25;
+      this.player.volume = 1.0;
     }
   }
 
@@ -575,7 +575,7 @@ export class HybridVoiceSession {
         this.player = null;
       }
       const player = createAudioPlayer(outFile.uri);
-      player.volume = this.isHeld ? 0 : this.isSpeaker ? 1 : 0.25;
+      player.volume = this.isHeld ? 0 : 1.0;
       this.player = player;
       this.opts.onSpeakingChange(true);
       player.play();
@@ -597,7 +597,7 @@ export class HybridVoiceSession {
       Speech.speak(text, {
         language: this.opts.persona.language || this.opts.language || "hi-IN",
         rate: 0.96,
-        volume: this.isHeld ? 0 : this.isSpeaker ? 1 : 0.25,
+        volume: this.isHeld ? 0 : 1.0,
         onDone: () => {
           if (!this.stopped) this.opts.onSpeakingChange(false);
         },
