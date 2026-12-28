@@ -204,10 +204,18 @@ export default function App() {
 
   const handleDecoyDiagnosticTrigger = () => {
     clearRingTimer();
-    const randomPersona = pickRandomUserPersona();
-    forceSafetyNextCallRef.current = true;
-    setActivePersona(randomPersona);
-    setScreen("INCOMING_CALL");
+    setScreen("MAIN_TABS");
+    setActiveTab("home");
+    const delayMs = 3000 + Math.floor(Math.random() * 7000);
+    setArmedHint("Call incoming in a moment");
+    ringTimerRef.current = setTimeout(() => {
+      ringTimerRef.current = null;
+      setArmedHint(null);
+      const randomPersona = pickRandomUserPersona();
+      forceSafetyNextCallRef.current = true;
+      setActivePersona(randomPersona);
+      setScreen("INCOMING_CALL");
+    }, delayMs);
   };
 
   const handleCallNow = (persona: PersonaConfig) => {
