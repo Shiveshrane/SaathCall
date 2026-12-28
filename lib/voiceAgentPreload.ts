@@ -5,6 +5,8 @@ export interface VoiceAgentConfigResponse {
   orgId?: string;
   workspaceId?: string;
   appId?: string;
+  maleAppId?: string;
+  femaleAppId?: string;
   version?: number;
 }
 

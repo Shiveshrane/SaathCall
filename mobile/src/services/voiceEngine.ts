@@ -37,6 +37,8 @@ interface VoiceAgentConfigResponse {
   orgId?: string;
   workspaceId?: string;
   appId?: string;
+  maleAppId?: string;
+  femaleAppId?: string;
   version?: number;
 }
 
@@ -172,6 +174,11 @@ export class HybridVoiceSession {
       this.opts.onStatusChange("agent: connecting (native)...");
       if (this.stopped) return true;
 
+      const resolvedAppId =
+        this.opts.persona.voiceGender === "female"
+          ? cfg.femaleAppId || cfg.appId
+          : cfg.maleAppId || cfg.appId;
+
       const audioInterface = new SaathCallNativeAudioInterface(
         16000,
         this.isSpeaker,
@@ -183,7 +190,7 @@ export class HybridVoiceSession {
         config: {
           org_id: cfg.orgId,
           workspace_id: cfg.workspaceId,
-          app_id: cfg.appId,
+          app_id: resolvedAppId,
           ...(cfg.version !== undefined ? { version: cfg.version } : {}),
           user_identifier: `rider-${Math.random().toString(36).slice(2, 10)}`,
           user_identifier_type: "custom",
@@ -194,6 +201,7 @@ export class HybridVoiceSession {
             rider_name: this.opts.riderName,
             persona_name: this.opts.persona.displayName,
             relation: this.opts.persona.relationLabel,
+            voice_gender: this.opts.persona.voiceGender,
             reassurance_line: this.opts.persona.covertReassuranceLine,
           },
           initial_language_name: mapLanguageName(
@@ -605,9 +613,42 @@ export class HybridVoiceSession {
     if (this.stopped || !text.trim()) return;
     try {
       Speech.stop();
+      const targetLang =
+        this.opts.persona.language || this.opts.language || "hi-IN";
+      const wantMale = this.opts.persona.voiceGender === "male";
+
+      let chosenVoiceId: string | undefined;
+      try {
+        const voices = await Speech.getAvailableVoicesAsync();
+        const langPrefix = targetLang.split("-")[0].toLowerCase();
+        const langVoices = voices.filter((v) =>
+          (v.language || "").toLowerCase().startsWith(langPrefix),
+        );
+        const pool =
+          langVoices.length > 0
+            ? langVoices
+            : voices.filter((v) =>
+                (v.language || "").toLowerCase().startsWith("en"),
+              );
+        const maleNames = /\b(rishi|neel|daniel|alex|aaron|arthur|gordon|fred|oliver|male)\b/i;
+        const femaleNames = /\b(lekha|vani|isha|samantha|karen|moira|tessa|veena|siri.*female|female)\b/i;
+        const matched = pool.find((v) => {
+          const hay = `${v.name || ""} ${v.identifier || ""}`;
+          return wantMale ? maleNames.test(hay) : femaleNames.test(hay);
+        });
+        if (matched?.identifier) {
+          chosenVoiceId = matched.identifier;
+        }
+      } catch {
+        // ignore if OS doesn't list voices
+      }
+
+      if (this.stopped) return;
       this.opts.onSpeakingChange(true);
       Speech.speak(text, {
-        language: this.opts.persona.language || this.opts.language || "hi-IN",
+        language: targetLang,
+        ...(chosenVoiceId ? { voice: chosenVoiceId } : {}),
+        pitch: chosenVoiceId ? 1.0 : wantMale ? 0.82 : 1.15,
         rate: 0.96,
         volume: this.isHeld ? 0 : 1.0,
         onDone: () => {

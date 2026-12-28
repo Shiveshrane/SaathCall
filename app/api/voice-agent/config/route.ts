@@ -9,7 +9,12 @@ function readVoiceAgentEnv() {
     "";
   const orgId = process.env.SARVAM_AGENT_ORG_ID?.trim() || "";
   const workspaceId = process.env.SARVAM_AGENT_WORKSPACE_ID?.trim() || "";
-  const appId = process.env.SARVAM_AGENT_APP_ID?.trim() || "";
+  const defaultAppId = process.env.SARVAM_AGENT_APP_ID?.trim() || "";
+  const maleAppId =
+    process.env.SARVAM_AGENT_APP_ID_MALE?.trim() || defaultAppId;
+  const femaleAppId =
+    process.env.SARVAM_AGENT_APP_ID_FEMALE?.trim() || defaultAppId;
+  const appId = defaultAppId || maleAppId || femaleAppId;
   const versionRaw = process.env.SARVAM_AGENT_VERSION?.trim() || "";
   const versionNum = versionRaw ? Number(versionRaw) : undefined;
   const version =
@@ -18,11 +23,27 @@ function readVoiceAgentEnv() {
       : undefined;
 
   const enabled = Boolean(apiKey && orgId && workspaceId && appId);
-  return { enabled, orgId, workspaceId, appId, version };
+  return {
+    enabled,
+    orgId,
+    workspaceId,
+    appId,
+    maleAppId,
+    femaleAppId,
+    version,
+  };
 }
 
 export async function GET() {
-  const { enabled, orgId, workspaceId, appId, version } = readVoiceAgentEnv();
+  const {
+    enabled,
+    orgId,
+    workspaceId,
+    appId,
+    maleAppId,
+    femaleAppId,
+    version,
+  } = readVoiceAgentEnv();
 
   if (!enabled) {
     return NextResponse.json(
@@ -37,6 +58,8 @@ export async function GET() {
       orgId,
       workspaceId,
       appId,
+      maleAppId,
+      femaleAppId,
       ...(version !== undefined ? { version } : {}),
     },
     { headers: { "Cache-Control": "no-store" } },

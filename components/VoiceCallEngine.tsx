@@ -833,13 +833,18 @@ export default function VoiceCallEngine({
         const fastGreeting = buildFastOpeningGreeting(p.openingLine, agentLang);
         const timingMetrics = { urlMs: -1, wsMs: -1, audioMs: -1 };
 
+        const resolvedAppId =
+          p.voiceGender === "female"
+            ? cfg.femaleAppId || cfg.appId
+            : cfg.maleAppId || cfg.appId;
+
         const agent = new sdk.ConversationAgent({
           apiKey: "",
           baseUrl: "/api/voice-agent/",
           config: {
             org_id: cfg.orgId,
             workspace_id: cfg.workspaceId,
-            app_id: cfg.appId,
+            app_id: resolvedAppId,
             ...(cfg.version !== undefined ? { version: cfg.version } : {}),
             user_identifier: `rider-${Math.random().toString(36).slice(2, 10)}`,
             user_identifier_type: "custom",
@@ -850,6 +855,7 @@ export default function VoiceCallEngine({
               rider_name: rName,
               persona_name: p.displayName,
               relation: p.relationLabel,
+              voice_gender: p.voiceGender,
               reassurance_line: p.covertReassuranceLine,
             },
             initial_language_name: mapLanguageToSarvamName(agentLang),

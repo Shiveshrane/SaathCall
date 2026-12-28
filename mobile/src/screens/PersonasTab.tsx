@@ -38,6 +38,15 @@ export default function PersonasTab({
     setDraft((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   };
 
+  const updateImmediate = (id: string, patch: Partial<PersonaConfig>) => {
+    void Haptics.selectionAsync();
+    setDraft((prev) => {
+      const next = prev.map((p) => (p.id === id ? { ...p, ...patch } : p));
+      void onSaveConfig({ ...config, personas: next });
+      return next;
+    });
+  };
+
   const addPersona = () => {
     void Haptics.selectionAsync();
     const newId = `persona-${Date.now()}`;
@@ -228,7 +237,9 @@ export default function PersonasTab({
                       return (
                         <TouchableOpacity
                           key={g}
-                          onPress={() => update(p.id, { voiceGender: g })}
+                          onPress={() =>
+                            updateImmediate(p.id, { voiceGender: g })
+                          }
                           style={[
                             styles.voiceChip,
                             active && styles.voiceChipActive,
@@ -258,7 +269,7 @@ export default function PersonasTab({
                         <TouchableOpacity
                           key={l.code}
                           onPress={() =>
-                            update(p.id, {
+                            updateImmediate(p.id, {
                               language: l.code as SupportedLanguage,
                             })
                           }

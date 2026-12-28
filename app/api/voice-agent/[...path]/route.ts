@@ -11,19 +11,27 @@ function getConfiguredAgent() {
     "";
   const orgId = process.env.SARVAM_AGENT_ORG_ID?.trim() || "";
   const workspaceId = process.env.SARVAM_AGENT_WORKSPACE_ID?.trim() || "";
-  const appId = process.env.SARVAM_AGENT_APP_ID?.trim() || "";
-  return { apiKey, orgId, workspaceId, appId };
+  const allowedAppIds = Array.from(
+    new Set(
+      [
+        process.env.SARVAM_AGENT_APP_ID?.trim(),
+        process.env.SARVAM_AGENT_APP_ID_MALE?.trim(),
+        process.env.SARVAM_AGENT_APP_ID_FEMALE?.trim(),
+      ].filter((id): id is string => Boolean(id)),
+    ),
+  );
+  return { apiKey, orgId, workspaceId, allowedAppIds };
 }
 
 /**
  * Strictly allow ONLY the SDK's signed WebSocket URL handshake path for the
- * configured org/workspace/app so this route can never act as an open proxy.
+ * configured org/workspace/app(s) so this route can never act as an open proxy.
  */
 function isAllowedSignedUrlPath(
   segments: string[],
   orgId: string,
   workspaceId: string,
-  appId: string,
+  allowedAppIds: string[],
 ): boolean {
   if (segments.length !== 7) return false;
   return (
@@ -32,7 +40,7 @@ function isAllowedSignedUrlPath(
     segments[2] === "workspaces" &&
     segments[3] === workspaceId &&
     segments[4] === "apps" &&
-    segments[5] === appId &&
+    allowedAppIds.includes(segments[5]) &&
     segments[6] === "url"
   );
 }
@@ -49,8 +57,8 @@ async function handleProxy(
     });
   }
 
-  const { apiKey, orgId, workspaceId, appId } = getConfiguredAgent();
-  if (!apiKey || !orgId || !workspaceId || !appId) {
+  const { apiKey, orgId, workspaceId, allowedAppIds } = getConfiguredAgent();
+  if (!apiKey || !orgId || !workspaceId || allowedAppIds.length === 0) {
     return NextResponse.json(
       { error: "Sarvam Voice Agent environment variables are not configured." },
       { status: 503, headers: { "Cache-Control": "no-store" } },
@@ -58,7 +66,10 @@ async function handleProxy(
   }
 
   const { path } = await context.params;
-  if (!Array.isArray(path) || !isAllowedSignedUrlPath(path, orgId, workspaceId, appId)) {
+  if (
+    !Array.isArray(path) ||
+    !isAllowedSignedUrlPath(path, orgId, workspaceId, allowedAppIds)
+  ) {
     return NextResponse.json(
       { error: "Disallowed voice-agent proxy path." },
       { status: 403, headers: { "Cache-Control": "no-store" } },
