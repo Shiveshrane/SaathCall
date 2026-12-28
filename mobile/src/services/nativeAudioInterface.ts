@@ -17,11 +17,36 @@ function getAudioApi(): AudioApiModule {
   return require("react-native-audio-api") as AudioApiModule;
 }
 
+function resampleToTargetRate(
+  input: Float32Array,
+  numFrames: number,
+  srcRate: number,
+  dstRate: number,
+): Float32Array {
+  const len = Math.min(input.length, Math.max(0, numFrames));
+  if (len === 0) return new Float32Array(0);
+  if (!srcRate || srcRate === dstRate) {
+    return len === input.length ? input : input.subarray(0, len);
+  }
+  const ratio = srcRate / dstRate;
+  const outLen = Math.max(1, Math.floor(len / ratio));
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i += 1) {
+    const srcIdx = i * ratio;
+    const i0 = Math.floor(srcIdx);
+    const i1 = Math.min(len - 1, i0 + 1);
+    const frac = srcIdx - i0;
+    out[i] = input[i0] + (input[i1] - input[i0]) * frac;
+  }
+  return out;
+}
+
 /**
  * Clean native audio interface built directly against react-native-audio-api v1.0+.
- * Fixes iOS "Failed to resume audio context" caused by Sarvam's legacy RNAudioInterface
- * conflicting with AudioManager & forcing 16kHz on iOS AVAudioEngine, AND gives true
- * hardware earpiece <-> loudspeaker switching on both iOS and Android!
+ * - Uses AudioManager (playAndRecord + voiceChat) for real hardware earpiece <-> speaker
+ * - Uses Apple iosVoiceProcessing + Android voiceCommunication for hardware AEC/NS/AGC
+ * - Resamples actual hardware mic buffer sampleRate (e.g. 48kHz on iPhone) -> 16kHz PCM
+ * - Uses device hardware AudioContext rate so iOS playback resume() never fails
  */
 export class SaathCallNativeAudioInterface implements AsyncAudioInterface {
   private audioContext: AudioContext | null = null;
@@ -36,6 +61,7 @@ export class SaathCallNativeAudioInterface implements AsyncAudioInterface {
   private nextPlaybackTime = 0;
   private activeSources = new Set<AudioBufferSourceNode>();
   private sampleRate: number;
+  private micFrameCount = 0;
 
   constructor(sampleRate = 16000, initialSpeaker = false) {
     this.sampleRate = sampleRate;
@@ -85,11 +111,20 @@ export class SaathCallNativeAudioInterface implements AsyncAudioInterface {
     this.inputCallback = inputCallback;
     this.isRunning = true;
     this.nextPlaybackTime = 0;
+    this.micFrameCount = 0;
 
     // 1. Request mic permission & activate iOS/Android voice-chat audio session cleanly
-    const { AudioContext: RNAContext, AudioManager, AudioRecorder: RNARecorder } =
-      getAudioApi();
-    await AudioManager.requestRecordingPermissions().catch(() => {});
+    const {
+      AudioContext: RNAContext,
+      AudioManager,
+      AudioRecorder: RNARecorder,
+    } = getAudioApi();
+
+    const perm = await AudioManager.requestRecordingPermissions().catch(
+      () => "Undetermined",
+    );
+    console.log("[NativeAudio] mic permission:", perm);
+
     this.applyAudioSessionOptions(this.isSpeaker);
     await AudioManager.setAudioSessionActivity(true);
 
@@ -104,30 +139,60 @@ export class SaathCallNativeAudioInterface implements AsyncAudioInterface {
     if (ctx.state === "suspended") {
       await ctx.resume();
     }
+    console.log("[NativeAudio] playback AudioContext ready:", ctx.sampleRate, ctx.state);
 
-    // 3. Start 16kHz mono mic capture streaming PCM to Sarvam Voice Agent
-    const rec = new RNARecorder();
+    // 3. Start mic capture with hardware AEC/NS/AGC + automatic resampling to 16kHz mono PCM
+    const rec = new RNARecorder({
+      iosVoiceProcessing: true,
+      androidInputPreset: "voiceCommunication",
+    });
+
+    rec.onError((err) => {
+      console.warn("[NativeAudio] recorder error:", err.message);
+    });
+
     const reg = rec.onAudioReady(
       {
         sampleRate: this.sampleRate,
-        bufferLength: 512,
+        bufferLength: 1024,
         channelCount: 1,
       },
       (event) => {
         if (!this.isRunning || !this.inputCallback) return;
         try {
-          const channelData = event.buffer.getChannelData(0);
-          const int16 = new Int16Array(channelData.length);
-          for (let i = 0; i < channelData.length; i += 1) {
-            const s = Math.max(-1, Math.min(1, channelData[i]));
+          const srcRate = event.buffer.sampleRate || this.sampleRate;
+          const rawChannel = event.buffer.getChannelData(0);
+          const numFrames = event.numFrames || rawChannel.length;
+          const samples16k = resampleToTargetRate(
+            rawChannel,
+            numFrames,
+            srcRate,
+            this.sampleRate,
+          );
+          if (samples16k.length === 0) return;
+
+          const int16 = new Int16Array(samples16k.length);
+          let sumSq = 0;
+          for (let i = 0; i < samples16k.length; i += 1) {
+            const s = Math.max(-1, Math.min(1, samples16k[i]));
+            sumSq += s * s;
             int16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
           }
+
+          this.micFrameCount += 1;
+          if (this.micFrameCount === 1 || this.micFrameCount % 50 === 0) {
+            const rms = Math.sqrt(sumSq / samples16k.length);
+            console.log(
+              `[NativeAudio] mic frame #${this.micFrameCount}: srcRate=${srcRate} -> ${this.sampleRate}Hz, frames=${samples16k.length}, rms=${rms.toFixed(4)}`,
+            );
+          }
+
           void this.inputCallback(
             new Uint8Array(int16.buffer),
-            channelData.length,
+            samples16k.length,
           );
-        } catch {
-          // ignore transient frame error
+        } catch (err) {
+          console.warn("[NativeAudio] mic frame error:", err);
         }
       },
     );
@@ -137,6 +202,7 @@ export class SaathCallNativeAudioInterface implements AsyncAudioInterface {
     }
 
     const started = await rec.start();
+    console.log("[NativeAudio] recorder.start() result:", started);
     if (started.status !== "success") {
       throw new Error("Failed to start native AudioRecorder");
     }
@@ -196,6 +262,7 @@ export class SaathCallNativeAudioInterface implements AsyncAudioInterface {
     if (this.recorder) {
       try {
         this.recorder.clearOnAudioReady();
+        this.recorder.clearOnError();
         await this.recorder.stop();
       } catch {
         // ignore
@@ -225,7 +292,6 @@ export class SaathCallNativeAudioInterface implements AsyncAudioInterface {
 
   private decodeInt16PCM(audio: AudioData): Float32Array<ArrayBuffer> {
     let data = audio;
-    // Strip 44-byte RIFF/WAV header if server sends WAV-wrapped chunks
     if (
       audio.length >= 44 &&
       audio[0] === 0x52 &&
