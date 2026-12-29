@@ -67,8 +67,10 @@ export default function DecoyShortcutModal({
   const [selected, setSelected] = useState<DecoyAppPreset>("Calculator");
   const activePreset = PRESETS.find((p) => p.id === selected) ?? PRESETS[0];
   const triggerUrl = `saathcall://decoy?app=${selected}`;
-  const installUrl = `${API_BASE_URL}/disguise/${activePreset.slug}?fromApp=1`;
   const isAndroid = Platform.OS === "android";
+  const installUrl = isAndroid
+    ? `${API_BASE_URL}/disguise/${activePreset.slug}?fromApp=1`
+    : `${API_BASE_URL}/api/ios-decoy-profile?app=${activePreset.slug}`;
 
   const handleInstallDecoyIcon = async () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -206,17 +208,18 @@ export default function DecoyShortcutModal({
                   <Text style={styles.step}>
                     1. Tap{" "}
                     <Text style={styles.stepBold}>
-                      Add &ldquo;{selected}&rdquo; to Home Screen
+                      Install &ldquo;{selected}&rdquo; Icon Automatically
                     </Text>{" "}
-                    below → in Safari tap{" "}
-                    <Text style={styles.stepBold}>Share → Add to Home Screen</Text>{" "}
-                    to get the real {selected.toLowerCase()} icon.
+                    below → tap <Text style={styles.stepBold}>Allow</Text> in
+                    Safari.
                   </Text>
                   <Text style={styles.step}>
-                    2. Or for a zero-prompt shortcut, use Apple{" "}
-                    <Text style={styles.stepBold}>Shortcuts</Text> →{" "}
-                    <Text style={styles.stepBold}>Open URLs</Text> →{" "}
-                    <Text style={styles.stepCode}>{triggerUrl}</Text>.
+                    2. Open iPhone{" "}
+                    <Text style={styles.stepBold}>
+                      Settings → Profile Downloaded → Install
+                    </Text>
+                    . A real {selected.toLowerCase()} icon drops straight onto
+                    your Home Screen — zero Shortcuts typing!
                   </Text>
                 </>
               )}
@@ -229,12 +232,14 @@ export default function DecoyShortcutModal({
               activeOpacity={0.85}
             >
               <Ionicons
-                name={isAndroid ? "download-outline" : "add-circle-outline"}
+                name="download-outline"
                 size={18}
                 color={THEME.accentInk}
               />
               <Text style={styles.primaryBtnText}>
-                Add &ldquo;{selected}&rdquo; to Home Screen
+                {isAndroid
+                  ? `Add "${selected}" to Home Screen`
+                  : `Install "${selected}" Icon Automatically`}
               </Text>
             </TouchableOpacity>
 
