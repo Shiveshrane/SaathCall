@@ -15,7 +15,6 @@ import {
   Phone,
   ScanLine,
   Shield,
-  Sparkles,
   Timer,
   Users,
   X,
@@ -120,7 +119,6 @@ export default function RiderHomePage() {
 
   const [armedHint, setArmedHint] = useState<string | null>(null);
   const [pinModalOpen, setPinModalOpen] = useState(false);
-  const [voiceAgentEnabled, setVoiceAgentEnabled] = useState(false);
   const [scannedRide, setScannedRide] = useState<ScannedRideInfo | null>(null);
   const [rideScanOpen, setRideScanOpen] = useState(false);
   const [incidentModalOpen, setIncidentModalOpen] = useState(false);
@@ -150,18 +148,8 @@ export default function RiderHomePage() {
   };
 
   useEffect(() => {
-    let cancelled = false;
     preloadVoiceAgentResources();
-    getPreloadedVoiceAgentConfig()
-      .then((data) => {
-        if (!cancelled && data?.enabled) {
-          setVoiceAgentEnabled(true);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
+    void getPreloadedVoiceAgentConfig().catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -828,51 +816,12 @@ export default function RiderHomePage() {
               </div>
             </div>
 
-            {/* Preferences Section */}
+            {/* Stealth Shortcut Section (matches mobile HomeTab) */}
             <div className="space-y-2.5">
               <h2 className="font-display px-1 text-[20px] text-[#F4EEE3]">
-                Preferences
+                Stealth Shortcut
               </h2>
               <div className="overflow-hidden rounded-[24px] border border-[#F4EEE3]/[0.08] bg-[#151311]">
-                {/* Live Sarvam AI Switch */}
-                <div className="flex items-center gap-3 px-4 py-3.5">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[#D9826A]/[0.14] text-[#D9826A]">
-                    <Sparkles className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[14.5px] font-medium text-[#F4EEE3]">
-                      Live Sarvam AI voice
-                    </p>
-                    <p className="text-[12px] text-[#6F685E]">
-                      {config.mockMode
-                        ? "Off · demo voice, uses no credits"
-                        : voiceAgentEnabled
-                          ? "On · real-time voice agent"
-                          : "On · live Sarvam clip mode"}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = { ...config, mockMode: !config.mockMode };
-                      setConfig(next);
-                      void handleSaveConfig(next);
-                    }}
-                    className={`h-7 w-12 shrink-0 rounded-full p-0.5 transition ${
-                      config.mockMode ? "bg-[#2A2622]" : "bg-[#D9826A]"
-                    }`}
-                    aria-label="Toggle Live Sarvam AI"
-                  >
-                    <span
-                      className={`block h-6 w-6 rounded-full bg-white shadow transition ${
-                        config.mockMode ? "translate-x-0" : "translate-x-5"
-                      }`}
-                    />
-                  </button>
-                </div>
-
-                <div className="ml-[58px] h-px bg-[#F4EEE3]/[0.08]" />
-
                 {/* Decoy Home Screen Icon */}
                 <button
                   type="button"
@@ -923,12 +872,6 @@ export default function RiderHomePage() {
               isSimulating={sosState.trackingMode === "simulated"}
               simStep={sosState.simStep}
               totalSimSteps={SIMULATED_CAB_ROUTE.length}
-              mockMode={config.mockMode}
-              onToggleMockMode={() => {
-                const next = { ...config, mockMode: !config.mockMode };
-                setConfig(next);
-                void handleSaveConfig(next);
-              }}
               onStartRealGps={() => {
                 void activateLiveGpsSos("Manual live GPS test");
               }}

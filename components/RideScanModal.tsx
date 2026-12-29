@@ -8,7 +8,6 @@ import {
   Loader2,
   MapPin,
   ShieldCheck,
-  Sparkles,
   Trash2,
   Upload,
   UserRound,
@@ -154,27 +153,10 @@ export default function RideScanModal({
           </button>
         </div>
 
-        {/* 1-Tap Judge Sample Button (0 Credits) */}
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            void submitScan(null, true);
-          }}
-          className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#E9A23B]/30 bg-[#E9A23B]/12 py-2.5 text-xs font-semibold text-[#E9A23B] transition hover:brightness-105/20 disabled:opacity-50"
-        >
-          <Sparkles className="h-3.5 w-3.5" />
-          Try Sample Uber Screenshot (0 Credits)
-        </button>
-
         {busy && (
           <div className="mt-4 flex items-center justify-center gap-2 rounded-2xl border border-[#A9BED1]/30 bg-sky-950/25 py-3 text-xs text-sky-200">
             <Loader2 className="h-4 w-4 animate-spin" />
-            <span>
-              {mockMode
-                ? "Running Document AI sample..."
-                : "Scanning with Sarvam Document AI (Sarvam Vision)..."}
-            </span>
+            <span>Scanning with Sarvam Document AI &amp; Vision...</span>
           </div>
         )}
 
@@ -248,9 +230,7 @@ export default function RideScanModal({
         )}
 
         <p className="mt-4 text-center text-[10px] text-[#6F685E]">
-          {mockMode
-            ? "Mock Mode ON (0 credits) — switch Home toggle to Live Sarvam AI to scan real photos."
-            : "Live Sarvam Document AI active — original photo is never stored."}
+          Live Sarvam Document AI + Vision active — original photo is never stored.
         </p>
       </div>
     </div>

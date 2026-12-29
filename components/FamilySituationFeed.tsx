@@ -190,10 +190,8 @@ export default function FamilySituationFeed({
     setBriefingSource(null);
     let spokenText = buildBriefingText();
 
-    const defaultMock = process.env.NEXT_PUBLIC_DEFAULT_MOCK !== "false";
-
-    // In Live Mode, translate via Sarvam Mayura (mayura:v1) then speak via Bulbul v4 Flash
-    if (!defaultMock) {
+    // Translate via Sarvam Mayura (mayura:v1) then speak via Bulbul v4 Flash
+    {
       try {
         let usedMayura = false;
         if (briefingLang !== "en-IN") {
@@ -654,33 +652,6 @@ export default function FamilySituationFeed({
                 }
                 const visible = timeline.slice(0, 8);
                 if (visible.length === 0) return;
-
-                const defaultMock =
-                  process.env.NEXT_PUBLIC_DEFAULT_MOCK !== "false";
-                if (defaultMock) {
-                  const mockPrefix: Record<SupportedLanguage, string> = {
-                    "hi-IN": "हिन्दी",
-                    "mr-IN": "मराठी",
-                    "en-IN": "EN",
-                    "gu-IN": "ગુજરાતી",
-                    "bn-IN": "বাংলা",
-                    "ta-IN": "தமிழ்",
-                    "te-IN": "తెలుగు",
-                    "kn-IN": "ಕನ್ನಡ",
-                    "ml-IN": "മലയാളം",
-                    "pa-IN": "ਪੰਜਾਬੀ",
-                    "or-IN": "ଓଡ଼ିଆ",
-                  };
-                  const map: Record<string, string> = {};
-                  for (const ev of visible) {
-                    map[ev.id] = `[${mockPrefix[nextLang]} Demo] ${ev.title}${
-                      ev.detail ? ` — ${ev.detail}` : ""
-                    }`;
-                  }
-                  setTranslatedTimeline(map);
-                  setTimelineModelUsed("Mayura Preview (0 Credits)");
-                  return;
-                }
 
                 setTranslatingTimeline(true);
                 try {

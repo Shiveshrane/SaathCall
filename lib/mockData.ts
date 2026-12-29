@@ -177,7 +177,6 @@ export const DEFAULT_CATCHPHRASES = [
 ];
 
 export function createDefaultCircleConfig(): RiderCircleConfig {
-  const defaultMock = process.env.NEXT_PUBLIC_DEFAULT_MOCK !== "false";
   return {
     circleCode: "ananya-9482",
     riderName: "Ananya",
@@ -188,7 +187,7 @@ export function createDefaultCircleConfig(): RiderCircleConfig {
     destination: "",
     preferredLanguage: "hi-IN",
     standbyAutoRing: false,
-    mockMode: defaultMock,
+    mockMode: false,
     contacts: [
       {
         id: "contact-papa",

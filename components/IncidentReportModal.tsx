@@ -9,7 +9,6 @@ import {
   Mic,
   Share2,
   ShieldCheck,
-  Sparkles,
   Square,
   Trash2,
   X,
@@ -301,27 +300,19 @@ export default function IncidentReportModal({
           </button>
         </div>
 
-        {/* Record & Sample Controls */}
+        {/* Record Control */}
         <div className="mt-4 space-y-2">
           {!recording ? (
             <button
               type="button"
               disabled={busy}
               onClick={() => {
-                if (mockMode) {
-                  void submitDictate(null, true);
-                } else {
-                  void startRecording();
-                }
+                void startRecording();
               }}
               className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#E9A23B] text-[#1A1206] py-3 text-xs font-semibold  transition hover:brightness-105 disabled:opacity-50"
             >
               <Mic className="h-4 w-4" />
-              <span>
-                {mockMode
-                  ? "Generate Sample Voice Report (0 Credits)"
-                  : "Record Voice Note (Up to 28s)"}
-              </span>
+              <span>Record Voice Note (Up to 28s)</span>
             </button>
           ) : (
             <button
@@ -333,20 +324,6 @@ export default function IncidentReportModal({
               <span>
                 Stop &amp; Format ({recordSec}s / {MAX_RECORD_SECONDS}s)
               </span>
-            </button>
-          )}
-
-          {!mockMode && !recording && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                void submitDictate(null, true);
-              }}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#F4EEE3]/[0.08] bg-[#1E1B18] py-2 text-[11px] font-medium text-[#D6CEC0] transition hover:bg-[#2A2622] disabled:opacity-50"
-            >
-              <Sparkles className="h-3 w-3 text-[#E9A23B]" />
-              Try Sample Report (0 Credits)
             </button>
           )}
         </div>

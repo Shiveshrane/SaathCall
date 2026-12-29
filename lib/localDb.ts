@@ -178,6 +178,7 @@ function sanitizeConfig(
   return {
     ...defaults,
     ...input,
+    mockMode: false,
     circleCode: normalizeLocalCode(input.circleCode || defaults.circleCode),
     riderName: (input.riderName || "").trim() || defaults.riderName,
     riderPhone: (input.riderPhone || "").trim(),
