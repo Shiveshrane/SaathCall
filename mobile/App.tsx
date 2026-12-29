@@ -43,7 +43,9 @@ import type {
   TurnAnalysisPayload,
 } from "./src/types";
 
-function parseDecoyDeepLink(url: string | null | undefined): DecoyAppPreset | null {
+function parseDecoyDeepLink(
+  url: string | null | undefined,
+): { preset: DecoyAppPreset; autoTrigger: boolean } | null {
   if (!url) return null;
   const lower = url.toLowerCase();
   if (!lower.includes("saathcall://decoy") && !lower.includes("/decoy")) {
@@ -51,9 +53,10 @@ function parseDecoyDeepLink(url: string | null | undefined): DecoyAppPreset | nu
   }
   const match = url.match(/[?&]app=([^&]+)/i);
   const raw = match ? decodeURIComponent(match[1]).trim().toLowerCase() : "";
-  if (raw === "journal") return "Journal";
-  if (raw === "notes") return "Notes";
-  return "Calculator";
+  const preset: DecoyAppPreset =
+    raw === "journal" ? "Journal" : raw === "notes" ? "Notes" : "Calculator";
+  const autoTrigger = /[?&]auto=1\b/i.test(url);
+  return { preset, autoTrigger };
 }
 
 export default function App() {
@@ -106,20 +109,28 @@ export default function App() {
 
         // Only enter Decoy Crash if launched via a Home Screen decoy shortcut;
         // opening the normal SaathCall icon ALWAYS opens the normal app.
-        const decoyPreset = parseDecoyDeepLink(initialUrl);
-        if (decoyPreset) {
-          setDecoyAppName(decoyPreset);
-          setScreen("DECOY_CRASH");
+        const decoy = parseDecoyDeepLink(initialUrl);
+        if (decoy) {
+          setDecoyAppName(decoy.preset);
+          if (decoy.autoTrigger) {
+            handleDecoyDiagnosticTrigger();
+          } else {
+            setScreen("DECOY_CRASH");
+          }
         }
         setReady(true);
       },
     );
 
     const sub = Linking.addEventListener("url", ({ url }) => {
-      const decoyPreset = parseDecoyDeepLink(url);
-      if (decoyPreset) {
-        setDecoyAppName(decoyPreset);
-        setScreen("DECOY_CRASH");
+      const decoy = parseDecoyDeepLink(url);
+      if (decoy) {
+        setDecoyAppName(decoy.preset);
+        if (decoy.autoTrigger) {
+          handleDecoyDiagnosticTrigger();
+        } else {
+          setScreen("DECOY_CRASH");
+        }
       }
     });
 

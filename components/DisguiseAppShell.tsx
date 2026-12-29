@@ -65,6 +65,7 @@ export default function DisguiseAppShell({
     null,
   );
   const [isStandalone, setIsStandalone] = useState(false);
+  const [fromNativeApp, setFromNativeApp] = useState(false);
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastRandomIdRef = useRef<string | null>(null);
@@ -99,6 +100,12 @@ export default function DisguiseAppShell({
         (window.navigator as Navigator & { standalone?: boolean }).standalone ===
           true);
     setIsStandalone(standalone);
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("fromApp") === "1") {
+        setFromNativeApp(true);
+      }
+    }
 
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault();
@@ -173,6 +180,21 @@ export default function DisguiseAppShell({
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
       setFailPhase("CANCELLED");
+      // If opened from an installed mobile Home Screen shortcut, hand off to native
+      // SaathCall app (if installed) AND still keep web fallback armed just in case!
+      if (isStandalone && typeof window !== "undefined") {
+        const appParam =
+          appId === "journal"
+            ? "Journal"
+            : appId === "notes"
+              ? "Notes"
+              : "Calculator";
+        try {
+          window.location.href = `saathcall://decoy?app=${appParam}&auto=1`;
+        } catch {
+          // fall through to web decoy call
+        }
+      }
       triggerDecoyCall();
     }, 650);
   };
@@ -298,6 +320,39 @@ export default function DisguiseAppShell({
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500/75" />
           </button>
         )
+      )}
+
+      {/* 1-Tap Install Banner when opened from SaathCall Mobile App */}
+      {!isStandalone && fromNativeApp && (
+        <div className="mx-auto max-w-md px-4 pt-4">
+          <div className="flex items-center gap-3.5 rounded-[24px] border border-[#E9A23B]/35 bg-[#151311] p-4 shadow-xl">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={meta.iconPath}
+              alt={meta.appName}
+              className="h-12 w-12 shrink-0 rounded-2xl shadow"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-[#F4EEE3]">
+                Add &ldquo;{meta.shortName}&rdquo; to Home Screen
+              </p>
+              <p className="mt-0.5 text-xs text-[#ABA396]">
+                {installPrompt
+                  ? "Tap Install below to place this icon on your phone."
+                  : "Tap your browser menu (⋮ or Share) → Add to Home screen."}
+              </p>
+            </div>
+            {installPrompt && (
+              <button
+                type="button"
+                onClick={handleInstallShortcut}
+                className="shrink-0 rounded-full bg-[#E9A23B] px-4 py-2 text-xs font-bold text-[#1A1206]"
+              >
+                Install
+              </button>
+            )}
+          </div>
+        </div>
       )}
 
       {/* Mode A: Realistic Fail-to-Open Confirmation Cover */}
