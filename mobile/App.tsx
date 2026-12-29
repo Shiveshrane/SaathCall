@@ -3,7 +3,9 @@ import { StatusBar } from "expo-status-bar";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  BackHandler,
   Linking,
+  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -21,6 +23,7 @@ import DecoyCrashScreen from "./src/screens/DecoyCrashScreen";
 import FamilyTab from "./src/screens/FamilyTab";
 import HomeTab from "./src/screens/HomeTab";
 import IncomingCallScreen from "./src/screens/IncomingCallScreen";
+import OnboardingScreen from "./src/screens/OnboardingScreen";
 import PersonasTab from "./src/screens/PersonasTab";
 import {
   attachRideToActiveTrip,
@@ -30,7 +33,12 @@ import {
   stopTripTracking,
 } from "./src/services/locationService";
 import { isExpoGoRuntime } from "./src/services/voiceEngine";
-import { loadDeviceConfig, saveDeviceConfig } from "./src/storage/deviceVault";
+import {
+  isOnboardingComplete,
+  loadDeviceConfig,
+  markOnboardingComplete,
+  saveDeviceConfig,
+} from "./src/storage/deviceVault";
 import { THEME } from "./src/theme";
 import type {
   AppScreen,
@@ -87,8 +95,11 @@ export default function App() {
   // External Home-Screen Decoy Trigger (saathcall://decoy?app=Calculator)
   const [decoyModalOpen, setDecoyModalOpen] = useState(false);
   const [decoyAppName, setDecoyAppName] = useState<DecoyAppPreset>("Calculator");
+  const [decoyToastVisible, setDecoyToastVisible] = useState(false);
 
   const ringTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const decoyToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const launchedViaExternalDecoyRef = useRef(false);
   const lastLocRef = useRef<TelemetryPoint | null>(null);
   const activeTripRef = useRef<string | null>(null);
   const scannedRideRef = useRef<ScannedRideInfo | null>(null);
@@ -108,15 +119,18 @@ export default function App() {
         setActivePersona(initial);
 
         // Only enter Decoy Crash if launched via a Home Screen decoy shortcut;
-        // opening the normal SaathCall icon ALWAYS opens the normal app.
+        // opening the normal SaathCall icon opens Onboarding (first install) or Home.
         const decoy = parseDecoyDeepLink(initialUrl);
         if (decoy) {
+          launchedViaExternalDecoyRef.current = true;
           setDecoyAppName(decoy.preset);
           if (decoy.autoTrigger) {
             handleDecoyDiagnosticTrigger();
           } else {
             setScreen("DECOY_CRASH");
           }
+        } else if (!isOnboardingComplete(loaded)) {
+          setScreen("ONBOARDING");
         }
         setReady(true);
       },
@@ -125,6 +139,7 @@ export default function App() {
     const sub = Linking.addEventListener("url", ({ url }) => {
       const decoy = parseDecoyDeepLink(url);
       if (decoy) {
+        launchedViaExternalDecoyRef.current = true;
         setDecoyAppName(decoy.preset);
         if (decoy.autoTrigger) {
           handleDecoyDiagnosticTrigger();
@@ -137,6 +152,7 @@ export default function App() {
     return () => {
       sub.remove();
       if (ringTimerRef.current) clearTimeout(ringTimerRef.current);
+      if (decoyToastTimerRef.current) clearTimeout(decoyToastTimerRef.current);
     };
   }, []);
 
@@ -215,18 +231,37 @@ export default function App() {
 
   const handleDecoyDiagnosticTrigger = () => {
     clearRingTimer();
-    setScreen("MAIN_TABS");
-    setActiveTab("home");
+    if (decoyToastTimerRef.current) clearTimeout(decoyToastTimerRef.current);
+
+    // Stay completely covert — NEVER show SaathCall Home after Send Diagnostic!
+    // Show a brief neutral OS toast ("Diagnostic report sent") on black screen,
+    // then wait a random 3-10s before bursting into an incoming call from a random Safety persona.
+    setScreen("DECOY_CLOSED");
+    setDecoyToastVisible(true);
+    decoyToastTimerRef.current = setTimeout(() => {
+      setDecoyToastVisible(false);
+    }, 1400);
+
     const delayMs = 3000 + Math.floor(Math.random() * 7000);
-    setArmedHint("Call incoming in a moment");
     ringTimerRef.current = setTimeout(() => {
       ringTimerRef.current = null;
-      setArmedHint(null);
       const randomPersona = pickRandomUserPersona();
       forceSafetyNextCallRef.current = true;
       setActivePersona(randomPersona);
       setScreen("INCOMING_CALL");
     }, delayMs);
+  };
+
+  const handleDismissDecoy = () => {
+    clearRingTimer();
+    if (launchedViaExternalDecoyRef.current && Platform.OS === "android") {
+      launchedViaExternalDecoyRef.current = false;
+      setScreen("MAIN_TABS");
+      BackHandler.exitApp();
+      return;
+    }
+    launchedViaExternalDecoyRef.current = false;
+    setScreen("MAIN_TABS");
   };
 
   const handleCallNow = (persona: PersonaConfig) => {
@@ -300,12 +335,29 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      {screen === "DECOY_CRASH" ? (
+      {screen === "ONBOARDING" ? (
+        <OnboardingScreen
+          config={config}
+          onComplete={async (nextCfg) => {
+            await persistConfig(nextCfg);
+            markOnboardingComplete();
+            setScreen("MAIN_TABS");
+          }}
+        />
+      ) : screen === "DECOY_CRASH" ? (
         <DecoyCrashScreen
           appName={decoyAppName}
           onSendDiagnostic={handleDecoyDiagnosticTrigger}
-          onDismiss={() => setScreen("MAIN_TABS")}
+          onDismiss={handleDismissDecoy}
         />
+      ) : screen === "DECOY_CLOSED" ? (
+        <SafeAreaView style={styles.decoyClosed}>
+          {decoyToastVisible ? (
+            <View style={styles.decoyToast}>
+              <Text style={styles.decoyToastText}>Diagnostic report sent</Text>
+            </View>
+          ) : null}
+        </SafeAreaView>
       ) : screen === "CALCULATOR" ? (
         <CalculatorDisguiseScreen
           failToOpenEnabled={config.failToOpenEnabled}
@@ -332,7 +384,7 @@ export default function App() {
           }}
           onDecline={() => {
             forceSafetyNextCallRef.current = false;
-            setScreen("MAIN_TABS");
+            handleDismissDecoy();
           }}
         />
       ) : screen === "ACTIVE_CALL" ? (
@@ -348,7 +400,7 @@ export default function App() {
           safeEndPin={config.safeEndPin}
           onPinSafeEnd={handleConfirmSafeEnd}
           onVoiceTurnAnalyzed={handleVoiceTurnAnalyzed}
-          onEndCall={() => setScreen("MAIN_TABS")}
+          onEndCall={handleDismissDecoy}
         />
       ) : (
         <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
@@ -453,6 +505,7 @@ export default function App() {
           config.personas.length
         }
         onPreviewDecoy={(preset) => {
+          launchedViaExternalDecoyRef.current = false;
           setDecoyAppName(preset);
           setScreen("DECOY_CRASH");
         }}
@@ -503,6 +556,23 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     color: THEME.textSecondary,
+    fontSize: 13,
+  },
+  decoyClosed: {
+    flex: 1,
+    backgroundColor: "#000000",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    paddingBottom: 72,
+  },
+  decoyToast: {
+    backgroundColor: "#1C1C1E",
+    borderRadius: 999,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+  },
+  decoyToastText: {
+    color: "#E5E5EA",
     fontSize: 13,
   },
   root: {

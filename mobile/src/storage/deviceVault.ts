@@ -352,3 +352,37 @@ export function deleteIncidentReport(id: string): VoiceIncidentReport[] {
   }
   return loadIncidentReports();
 }
+
+export function isOnboardingComplete(config?: MobileAppConfig): boolean {
+  try {
+    const db = getDb();
+    const row = db.getFirstSync<{ value: string }>(
+      "SELECT value FROM kv_settings WHERE key = 'onboarding_done'",
+    );
+    if (row?.value === "1") return true;
+    // Existing users who already configured a Telegram Chat ID skip onboarding automatically
+    if (
+      config &&
+      config.contacts.some((c) => Boolean(c.telegramChatId?.trim()))
+    ) {
+      db.runSync(
+        "INSERT OR REPLACE INTO kv_settings (key, value) VALUES ('onboarding_done', '1')",
+      );
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function markOnboardingComplete(): void {
+  try {
+    const db = getDb();
+    db.runSync(
+      "INSERT OR REPLACE INTO kv_settings (key, value) VALUES ('onboarding_done', '1')",
+    );
+  } catch {
+    // ignore
+  }
+}

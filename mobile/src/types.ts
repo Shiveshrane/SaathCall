@@ -20,8 +20,10 @@ export type DisguiseTriggerTiming = "random_1_10s" | "instant";
 export type DecoyAppPreset = "Calculator" | "Journal" | "Notes";
 
 export type AppScreen =
+  | "ONBOARDING"
   | "MAIN_TABS"
   | "DECOY_CRASH"
+  | "DECOY_CLOSED"
   | "CALCULATOR"
   | "INCOMING_CALL"
   | "ACTIVE_CALL";
