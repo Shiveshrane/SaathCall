@@ -584,21 +584,23 @@ export default function FamilySituationFeed({
         </div>
       </div>
 
-      {/* Collapsible Judge Demo Simulator Controls */}
-      <DemoSimulatorDrawer
-        title="Demo Simulator Controls"
-        subtitle="Test catchphrase SOS, sudden stop anomaly & moving cab (0 credits)"
-        defaultOpen
-        isLiveActive={status === "COVERT_SOS_LIVE"}
-        isSimulating={isSimulating}
-        simStep={simStep}
-        totalSimSteps={totalSimSteps}
-        onSimulateCatchphraseCab={onStartSimulation}
-        onTriggerSuddenStop={onTriggerSuddenStop}
-        onMarkSafe={onMarkSafeEnd}
-        markSafeLabel={`Mark Safe (${simStep}/${totalSimSteps})`}
-        onReset={onReset}
-      />
+      {/* Demo Simulator Controls — shown ONLY on static demo codes, hidden on real one-time trip links */}
+      {!circleCode.startsWith("trip-") && (
+        <DemoSimulatorDrawer
+          title="Demo Simulator Controls"
+          subtitle="Test catchphrase SOS, sudden stop anomaly & moving cab (0 credits)"
+          defaultOpen
+          isLiveActive={status === "COVERT_SOS_LIVE"}
+          isSimulating={isSimulating}
+          simStep={simStep}
+          totalSimSteps={totalSimSteps}
+          onSimulateCatchphraseCab={onStartSimulation}
+          onTriggerSuddenStop={onTriggerSuddenStop}
+          onMarkSafe={onMarkSafeEnd}
+          markSafeLabel={`Mark Safe (${simStep}/${totalSimSteps})`}
+          onReset={onReset}
+        />
+      )}
 
       {/* WhatsApp Alert Preview */}
       {session?.whatsappPreviewText && (

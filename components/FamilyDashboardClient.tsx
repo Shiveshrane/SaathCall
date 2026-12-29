@@ -1,9 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Database, RefreshCw, ShieldCheck } from "lucide-react";
+import { Database, RefreshCw, ShieldCheck } from "lucide-react";
 import FamilySituationFeed from "@/components/FamilySituationFeed";
 import { SIMULATED_CAB_ROUTE } from "@/lib/mockData";
 import type {
@@ -279,15 +278,10 @@ export default function FamilyDashboardClient({
       <header className="sticky top-0 z-[600] border-b border-zinc-800/80 bg-[#0a0a0f]/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
-            <Link
-              href="/"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-300 transition hover:bg-zinc-800"
-              aria-label="Back to rider setup"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-emerald-400" />
+            <div className="flex items-center gap-2.5">
+              <div className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10">
+                <ShieldCheck className="h-4 w-4 text-emerald-400" />
+              </div>
               <div>
                 <h1 className="text-sm font-semibold tracking-tight text-white">
                   SaathCall Family Tracker
@@ -295,7 +289,7 @@ export default function FamilyDashboardClient({
                 <p className="text-[11px] text-zinc-500">
                   {circleCode.startsWith("trip-")
                     ? "One-time trip link (auto-deletes 10 min after Safe-End) • "
-                    : "Read-only live safety pipe • Code: "}
+                    : "Standalone live safety tracker • Code: "}
                   <span className="font-mono text-zinc-300">{circleCode}</span>
                 </p>
               </div>
