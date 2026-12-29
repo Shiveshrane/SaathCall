@@ -76,7 +76,7 @@ export default function IncomingCallScreen({
     playChime();
     pulseVibrate();
     // Prefetch signed WS URL while phone is ringing (0 credits until accepted)
-    prefetchVoiceAgentSignedUrl();
+    prefetchVoiceAgentSignedUrl(persona.voiceGender);
     ringIntervalRef.current = setInterval(playChime, 2400);
     vibIntervalRef.current = setInterval(pulseVibrate, 2400);
 

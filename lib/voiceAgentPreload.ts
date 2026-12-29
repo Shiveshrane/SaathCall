@@ -11,6 +11,7 @@ export interface VoiceAgentConfigResponse {
 }
 
 export interface PrefetchedSignedUrl {
+  appId: string;
   url: string;
   reference_id: string;
   fetchedAt: number;
@@ -66,17 +67,15 @@ export function preloadVoiceAgentResources(): void {
 
 /**
  * Prefetches a single-use signed WebSocket URL (0 credits — Sarvam only bills once
- * a WebSocket actually connects). Ideal to call when IncomingCallScreen starts ringing
- * or immediately on Call Now tap so HTTP round-trip (~1-1.5s) finishes in parallel.
+ * a WebSocket actually connects) for the matching male/female agent App ID.
  */
-export function prefetchVoiceAgentSignedUrl(): void {
+export function prefetchVoiceAgentSignedUrl(
+  voiceGender?: "male" | "female",
+): void {
   if (typeof window === "undefined") return;
-  if (
-    prefetchedUrlData &&
-    Date.now() - prefetchedUrlData.fetchedAt < SIGNED_URL_MAX_AGE_MS
-  ) {
-    return;
-  }
+  const desiredGender = voiceGender || "male";
+
+  // If we already have a fresh prefetched URL for a DIFFERENT gender, discard it
   if (prefetchedUrlPromise) return;
 
   prefetchedUrlPromise = (async () => {
@@ -85,11 +84,24 @@ export function prefetchVoiceAgentSignedUrl(): void {
       if (!cfg?.enabled || !cfg.orgId || !cfg.workspaceId || !cfg.appId) {
         return null;
       }
+      const targetAppId =
+        desiredGender === "female"
+          ? cfg.femaleAppId || cfg.appId
+          : cfg.maleAppId || cfg.appId;
+
+      if (
+        prefetchedUrlData &&
+        prefetchedUrlData.appId === targetAppId &&
+        Date.now() - prefetchedUrlData.fetchedAt < SIGNED_URL_MAX_AGE_MS
+      ) {
+        return prefetchedUrlData;
+      }
+
       let reqUrl = `/api/voice-agent/orgs/${encodeURIComponent(
         cfg.orgId,
       )}/workspaces/${encodeURIComponent(
         cfg.workspaceId,
-      )}/apps/${encodeURIComponent(cfg.appId)}/url?interaction_type=call`;
+      )}/apps/${encodeURIComponent(targetAppId)}/url?interaction_type=call`;
       if (cfg.version !== undefined) {
         reqUrl += `&version=${encodeURIComponent(String(cfg.version))}`;
       }
@@ -98,6 +110,7 @@ export function prefetchVoiceAgentSignedUrl(): void {
       const data = (await res.json()) as { url?: string; reference_id?: string };
       if (!data.url || !data.reference_id) return null;
       const item: PrefetchedSignedUrl = {
+        appId: targetAppId,
         url: data.url,
         reference_id: data.reference_id,
         fetchedAt: Date.now(),
@@ -113,15 +126,21 @@ export function prefetchVoiceAgentSignedUrl(): void {
 }
 
 /**
- * Consumes a fresh single-use prefetched signed URL (waiting briefly if in-flight).
+ * Consumes a fresh single-use prefetched signed URL ONLY if it matches expectedAppId
+ * (prevents a prefetched male URL from ever hijacking a female call or vice versa).
  */
-export async function consumePrefetchedSignedUrl(): Promise<PrefetchedSignedUrl | null> {
+export async function consumePrefetchedSignedUrl(
+  expectedAppId?: string,
+): Promise<PrefetchedSignedUrl | null> {
   if (prefetchedUrlPromise) {
     await prefetchedUrlPromise.catch(() => null);
   }
   const item = prefetchedUrlData;
   prefetchedUrlData = null;
   if (!item || Date.now() - item.fetchedAt >= SIGNED_URL_MAX_AGE_MS) {
+    return null;
+  }
+  if (expectedAppId && item.appId !== expectedAppId) {
     return null;
   }
   return item;
@@ -132,12 +151,15 @@ export async function consumePrefetchedSignedUrl(): Promise<PrefetchedSignedUrl 
  * 1) Creates & resumes playback AudioContext INSIDE the user gesture (prevents Android
  *    Chrome from suspending & dropping the agent's initial "Hello" audio!)
  * 2) Starts getUserMedia in parallel with the signed URL / WebSocket handshake
- * 3) Kicks off signed URL prefetch immediately
+ * 3) Kicks off signed URL prefetch immediately for the caller's voiceGender
  */
-export function primeCallStartOnGesture(mockMode: boolean): void {
+export function primeCallStartOnGesture(
+  mockMode: boolean,
+  voiceGender?: "male" | "female",
+): void {
   if (typeof window === "undefined" || mockMode) return;
 
-  prefetchVoiceAgentSignedUrl();
+  prefetchVoiceAgentSignedUrl(voiceGender);
 
   // 1. Unlock AudioContext synchronously inside click gesture
   try {

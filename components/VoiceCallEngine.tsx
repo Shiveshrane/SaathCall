@@ -194,6 +194,7 @@ async function convertBlobToCleanUpload(
 function speakBrowserTts(
   text: string,
   lang: SupportedLanguage,
+  voiceGender: "male" | "female",
   volume: number,
   onStart: () => void,
   onEnd: () => void,
@@ -208,6 +209,22 @@ function speakBrowserTts(
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = lang || "hi-IN";
     utter.rate = 0.98;
+    const voices = window.speechSynthesis.getVoices?.() || [];
+    const langPrefix = (lang || "hi-IN").split("-")[0].toLowerCase();
+    const langPool = voices.filter((v) =>
+      (v.lang || "").toLowerCase().startsWith(langPrefix),
+    );
+    const pool = langPool.length > 0 ? langPool : voices;
+    const maleRe = /\b(rishi|neel|daniel|alex|aaron|arthur|david|mark|male)\b/i;
+    const femaleRe = /\b(lekha|vani|isha|samantha|karen|veena|zira|heera|female)\b/i;
+    const matched = pool.find((v) =>
+      voiceGender === "male" ? maleRe.test(v.name) : femaleRe.test(v.name),
+    );
+    if (matched) {
+      utter.voice = matched;
+    } else {
+      utter.pitch = voiceGender === "male" ? 0.84 : 1.16;
+    }
     utter.volume = Math.max(0.05, Math.min(1, volume));
     let doneFlag = false;
     const done = () => {
@@ -509,6 +526,7 @@ export default function VoiceCallEngine({
       stopAudioRef.current = speakBrowserTts(
         text,
         p.language || lang,
+        p.voiceGender || "female",
         targetVolume,
         start,
         finish,
@@ -961,7 +979,7 @@ export default function VoiceCallEngine({
         ) {
           const origGetSignedUrl = innerAgent.getSignedUrl.bind(innerAgent);
           innerAgent.getSignedUrl = async () => {
-            const prefetched = await consumePrefetchedSignedUrl();
+            const prefetched = await consumePrefetchedSignedUrl(resolvedAppId);
             if (prefetched) {
               timingMetrics.urlMs = 0;
               let signedUrl = innerAgent.addUserIdentifierParamsToString!(prefetched.url);

@@ -151,7 +151,10 @@ export default function DisguiseAppShell({
     setSelectedPersonaId(randomPersona.id);
     const timing = configRef.current.disguiseShortcut.triggerTiming;
     if (timing === "instant") {
-      primeCallStartOnGesture(configRef.current.mockMode);
+      primeCallStartOnGesture(
+        configRef.current.mockMode,
+        randomPersona.voiceGender,
+      );
       setCallStage("ACTIVE");
       void activateLiveGpsSos(
         `Decoy call started via ${meta.appName} (${randomPersona.displayName}) — live GPS active`,
@@ -201,7 +204,10 @@ export default function DisguiseAppShell({
       <IncomingCallScreen
         persona={activePersona}
         onAccept={() => {
-          primeCallStartOnGesture(configRef.current.mockMode);
+          primeCallStartOnGesture(
+            configRef.current.mockMode,
+            activePersona.voiceGender,
+          );
           setCallStage("ACTIVE");
           void activateLiveGpsSos(
             `Decoy call picked up via ${meta.appName} — live GPS active`,

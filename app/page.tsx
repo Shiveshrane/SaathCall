@@ -272,7 +272,8 @@ export default function RiderHomePage() {
 
   const triggerCallNow = (personaId: PersonaId) => {
     clearRingTimer();
-    primeCallStartOnGesture(configRef.current.mockMode);
+    const p = getPersonaById(personaId);
+    primeCallStartOnGesture(configRef.current.mockMode, p.voiceGender);
     setActivePersonaId(personaId);
     setScreenMode("ACTIVE_DECOY_CALL");
     if (callMode === "safety") {
@@ -407,7 +408,10 @@ export default function RiderHomePage() {
         onAccept={() => {
           const forceSafety = forceSafetyNextCallRef.current;
           forceSafetyNextCallRef.current = false;
-          primeCallStartOnGesture(configRef.current.mockMode);
+          primeCallStartOnGesture(
+            configRef.current.mockMode,
+            activePersona.voiceGender,
+          );
           setScreenMode("ACTIVE_DECOY_CALL");
           if (forceSafety || callMode === "safety") {
             void activateLiveGpsSos("Decoy call picked up — live GPS active");
