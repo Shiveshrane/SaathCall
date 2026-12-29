@@ -404,12 +404,6 @@ export default function DisguiseAppShell({
                 >
                   Open Again
                 </button>
-                <Link
-                  href="/"
-                  className="flex-1 rounded-xl bg-zinc-800 py-2.5 text-center text-xs font-medium text-zinc-300 hover:bg-zinc-700"
-                >
-                  Back
-                </Link>
               </div>
               {sosState.isCovertSosLive && (
                 <button
