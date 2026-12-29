@@ -4,12 +4,18 @@ import React, { useEffect, useRef } from "react";
 import {
   Animated,
   Easing,
+  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
+  Vibration,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  startIncomingRingtone,
+  type ActiveRingtoneHandle,
+} from "../services/ringtone";
 import type { PersonaConfig } from "../types";
 
 interface IncomingCallScreenProps {
@@ -24,8 +30,20 @@ export default function IncomingCallScreen({
   onDecline,
 }: IncomingCallScreenProps) {
   const pulse = useRef(new Animated.Value(1)).current;
+  const ringHandleRef = useRef<ActiveRingtoneHandle | null>(null);
+
+  const stopRingNow = () => {
+    ringHandleRef.current?.stop();
+    ringHandleRef.current = null;
+    try {
+      Vibration.cancel();
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
+    let active = true;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, {
@@ -44,22 +62,58 @@ export default function IncomingCallScreen({
     );
     loop.start();
 
-    const vib = () => {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-    };
-    vib();
-    const vibTimer = setInterval(vib, 1600);
+    // Play realistic looping phone ringtone out loud
+    void startIncomingRingtone().then((handle) => {
+      if (!active) {
+        handle.stop();
+        return;
+      }
+      ringHandleRef.current = handle;
+    });
+
+    // Rhythmic phone-style vibration pattern
+    let vibTimer: ReturnType<typeof setInterval> | null = null;
+    if (Platform.OS === "android") {
+      try {
+        Vibration.vibrate([0, 450, 220, 450, 1480], true);
+      } catch {
+        // ignore
+      }
+    } else {
+      const buzz = () => {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        setTimeout(() => {
+          if (active) {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+          }
+        }, 320);
+      };
+      buzz();
+      vibTimer = setInterval(buzz, 2600);
+    }
 
     return () => {
+      active = false;
       loop.stop();
-      clearInterval(vibTimer);
+      if (vibTimer) clearInterval(vibTimer);
+      stopRingNow();
     };
   }, [pulse]);
+
+  const handleAccept = () => {
+    stopRingNow();
+    onAccept();
+  };
+
+  const handleDecline = () => {
+    stopRingNow();
+    onDecline();
+  };
 
   return (
     <SafeAreaView style={styles.root}>
       <View style={styles.topRow}>
-        <TouchableOpacity onPress={onDecline} style={styles.backBtn}>
+        <TouchableOpacity onPress={handleDecline} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={18} color="#a1a1aa" />
           <Text style={styles.backText}>Back</Text>
         </TouchableOpacity>
@@ -92,7 +146,7 @@ export default function IncomingCallScreen({
 
       <View style={styles.actions}>
         <TouchableOpacity
-          onPress={onDecline}
+          onPress={handleDecline}
           style={styles.actionItem}
           activeOpacity={0.8}
         >
@@ -108,7 +162,7 @@ export default function IncomingCallScreen({
         </TouchableOpacity>
 
         <TouchableOpacity
-          onPress={onAccept}
+          onPress={handleAccept}
           style={styles.actionItem}
           activeOpacity={0.8}
         >
