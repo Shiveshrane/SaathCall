@@ -6,6 +6,7 @@ import {
   BackHandler,
   Linking,
   Platform,
+  Pressable,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -233,9 +234,8 @@ export default function App() {
     clearRingTimer();
     if (decoyToastTimerRef.current) clearTimeout(decoyToastTimerRef.current);
 
-    // Stay completely covert — NEVER show SaathCall Home after Send Diagnostic!
-    // Show a brief neutral OS toast ("Diagnostic report sent") on black screen,
-    // then wait a random 3-10s before bursting into an incoming call from a random Safety persona.
+    // Stay completely covert — NEVER show SaathCall Home after Send Diagnostic or after hangup!
+    launchedViaExternalDecoyRef.current = true;
     setScreen("DECOY_CLOSED");
     setDecoyToastVisible(true);
     decoyToastTimerRef.current = setTimeout(() => {
@@ -254,13 +254,17 @@ export default function App() {
 
   const handleDismissDecoy = () => {
     clearRingTimer();
-    if (launchedViaExternalDecoyRef.current && Platform.OS === "android") {
-      launchedViaExternalDecoyRef.current = false;
-      setScreen("MAIN_TABS");
-      BackHandler.exitApp();
+    const wasDecoy = launchedViaExternalDecoyRef.current;
+    if (wasDecoy) {
+      setDecoyToastVisible(false);
+      // Stay on pure black screen so SaathCall UI is NEVER revealed after hanging up!
+      setScreen("DECOY_CLOSED");
+      if (Platform.OS === "android") {
+        launchedViaExternalDecoyRef.current = false;
+        BackHandler.exitApp();
+      }
       return;
     }
-    launchedViaExternalDecoyRef.current = false;
     setScreen("MAIN_TABS");
   };
 
@@ -351,13 +355,23 @@ export default function App() {
           onDismiss={handleDismissDecoy}
         />
       ) : screen === "DECOY_CLOSED" ? (
-        <SafeAreaView style={styles.decoyClosed}>
-          {decoyToastVisible ? (
-            <View style={styles.decoyToast}>
-              <Text style={styles.decoyToastText}>Diagnostic report sent</Text>
-            </View>
-          ) : null}
-        </SafeAreaView>
+        <Pressable
+          style={styles.decoyClosed}
+          delayLongPress={1500}
+          onLongPress={() => {
+            clearRingTimer();
+            launchedViaExternalDecoyRef.current = false;
+            setScreen("MAIN_TABS");
+          }}
+        >
+          <SafeAreaView style={styles.decoyClosedInner}>
+            {decoyToastVisible ? (
+              <View style={styles.decoyToast}>
+                <Text style={styles.decoyToastText}>Diagnostic report sent</Text>
+              </View>
+            ) : null}
+          </SafeAreaView>
+        </Pressable>
       ) : screen === "CALCULATOR" ? (
         <CalculatorDisguiseScreen
           failToOpenEnabled={config.failToOpenEnabled}
@@ -561,6 +575,9 @@ const styles = StyleSheet.create({
   decoyClosed: {
     flex: 1,
     backgroundColor: "#000000",
+  },
+  decoyClosedInner: {
+    flex: 1,
     justifyContent: "flex-end",
     alignItems: "center",
     paddingBottom: 72,
