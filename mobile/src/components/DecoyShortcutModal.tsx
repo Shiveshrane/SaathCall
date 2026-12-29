@@ -10,10 +10,10 @@ import {
   Share,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
-import { API_BASE_URL } from "../constants/defaults";
 import { FONTS, THEME } from "../theme";
 import type { DecoyAppPreset } from "../types";
 
@@ -26,7 +26,6 @@ interface DecoyShortcutModalProps {
 
 const PRESETS: {
   id: DecoyAppPreset;
-  slug: "calculator" | "journal" | "notes";
   icon: React.ComponentProps<typeof Ionicons>["name"];
   iconBg: string;
   iconColor: string;
@@ -34,7 +33,6 @@ const PRESETS: {
 }[] = [
   {
     id: "Calculator",
-    slug: "calculator",
     icon: "calculator",
     iconBg: "#FF9F0A",
     iconColor: "#FFFFFF",
@@ -42,7 +40,6 @@ const PRESETS: {
   },
   {
     id: "Journal",
-    slug: "journal",
     icon: "book",
     iconBg: "#5E5CE6",
     iconColor: "#FFFFFF",
@@ -50,7 +47,6 @@ const PRESETS: {
   },
   {
     id: "Notes",
-    slug: "notes",
     icon: "document-text",
     iconBg: "#FFD60A",
     iconColor: "#1C1C1E",
@@ -65,24 +61,11 @@ export default function DecoyShortcutModal({
   onClose,
 }: DecoyShortcutModalProps) {
   const [selected, setSelected] = useState<DecoyAppPreset>("Calculator");
-  const activePreset = PRESETS.find((p) => p.id === selected) ?? PRESETS[0];
   const triggerUrl = `saathcall://decoy?app=${selected}`;
   const isAndroid = Platform.OS === "android";
-  const installUrl = isAndroid
-    ? `${API_BASE_URL}/disguise/${activePreset.slug}?fromApp=1`
-    : `${API_BASE_URL}/api/ios-decoy-profile?app=${activePreset.slug}`;
-
-  const handleInstallDecoyIcon = async () => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    try {
-      await Linking.openURL(installUrl);
-    } catch {
-      await Share.share({ message: installUrl });
-    }
-  };
 
   const handleOpenAppleShortcuts = async () => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
       const canOpen = await Linking.canOpenURL("shortcuts://create-shortcut");
       if (canOpen) {
@@ -123,16 +106,13 @@ export default function DecoyShortcutModal({
               <View style={{ flex: 1 }}>
                 <Text style={styles.title}>Decoy Home Screen Icon</Text>
                 <Text style={styles.sub}>
-                  SaathCall opens normally. A separate{" "}
-                  <Text style={{ color: THEME.textPrimary, fontWeight: "600" }}>
-                    {selected}
-                  </Text>{" "}
-                  icon on your phone opens a fake crash screen — tap{" "}
+                  Opens 100% natively inside the phone — never opens any
+                  website. Tapping{" "}
                   <Text style={{ color: THEME.textPrimary, fontWeight: "600" }}>
                     Send Diagnostic
                   </Text>{" "}
-                  and one of your {personaCount} callers rings you after a
-                  random delay.
+                  closes quietly and rings you from one of your {personaCount}{" "}
+                  Safety callers after a random 3–10s delay.
                 </Text>
               </View>
               <TouchableOpacity onPress={onClose} hitSlop={10}>
@@ -179,71 +159,103 @@ export default function DecoyShortcutModal({
               })}
             </View>
 
-            {/* Platform-Specific Setup Instructions */}
+            {/* Native Deep-Link Trigger Box (100% In-App, Never Opens Browser) */}
+            <View style={styles.urlBox}>
+              <Text style={styles.urlLabel}>NATIVE IN-PHONE TRIGGER LINK</Text>
+              <View style={styles.urlRow}>
+                <TextInput
+                  style={styles.urlInput}
+                  value={triggerUrl}
+                  editable={false}
+                  selectTextOnFocus
+                />
+                <TouchableOpacity
+                  style={styles.copyBtn}
+                  onPress={() => void handleShareTriggerUrl()}
+                >
+                  <Ionicons name="copy-outline" size={14} color={THEME.accent} />
+                  <Text style={styles.copyText}>Copy</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* Platform-Specific Native Instructions */}
             <View style={styles.stepsCard}>
               <Text style={styles.stepsTitle}>
                 {isAndroid
-                  ? `Add "${selected}" Icon to Android (2 taps)`
-                  : `Add "${selected}" Icon to iPhone`}
+                  ? `Add Native "${selected}" Icon on Android`
+                  : `Add Native "${selected}" Icon on iPhone (Zero Browser)`}
               </Text>
               {isAndroid ? (
                 <>
                   <Text style={styles.step}>
-                    1. Tap{" "}
-                    <Text style={styles.stepBold}>
-                      Add &ldquo;{selected}&rdquo; to Home Screen
-                    </Text>{" "}
-                    below — Chrome opens with the real {selected.toLowerCase()}{" "}
-                    icon.
+                    1. Copy the native link above (
+                    <Text style={styles.stepCode}>{triggerUrl}</Text>).
                   </Text>
                   <Text style={styles.step}>
-                    2. Tap <Text style={styles.stepBold}>Install</Text> (or
-                    Chrome menu <Text style={styles.stepBold}>⋮ → Add to Home screen</Text>
-                    ). Tapping that icon launches the fake crash &amp; rings you
-                    straight in SaathCall.
+                    2. Use any Android shortcut widget (e.g.{" "}
+                    <Text style={styles.stepBold}>Shortcut Maker</Text> →{" "}
+                    <Text style={styles.stepBold}>Website / URI</Text>) with a{" "}
+                    {selected.toLowerCase()} icon — it launches straight inside
+                    SaathCall without opening Chrome.
                   </Text>
                 </>
               ) : (
                 <>
                   <Text style={styles.step}>
                     1. Tap{" "}
-                    <Text style={styles.stepBold}>
-                      Install &ldquo;{selected}&rdquo; Icon Automatically
-                    </Text>{" "}
-                    below → tap <Text style={styles.stepBold}>Allow</Text> in
-                    Safari.
+                    <Text style={styles.stepBold}>Open Apple Shortcuts</Text>{" "}
+                    below → add action{" "}
+                    <Text style={styles.stepBold}>Open URLs</Text>.
                   </Text>
                   <Text style={styles.step}>
-                    2. Open iPhone{" "}
+                    2. Paste <Text style={styles.stepCode}>{triggerUrl}</Text>.
+                  </Text>
+                  <Text style={styles.step}>
+                    3. Tap{" "}
                     <Text style={styles.stepBold}>
-                      Settings → Profile Downloaded → Install
-                    </Text>
-                    . A real {selected.toLowerCase()} icon drops straight onto
-                    your Home Screen — zero Shortcuts typing!
+                      Share → Add to Home Screen
+                    </Text>{" "}
+                    → name it <Text style={styles.stepBold}>{selected}</Text>{" "}
+                    with an orange {selected.toLowerCase()} icon. Never opens
+                    Safari!
                   </Text>
                 </>
               )}
             </View>
 
-            {/* Primary 1-Tap Install Button */}
-            <TouchableOpacity
-              style={styles.primaryBtn}
-              onPress={() => void handleInstallDecoyIcon()}
-              activeOpacity={0.85}
-            >
-              <Ionicons
-                name="download-outline"
-                size={18}
-                color={THEME.accentInk}
-              />
-              <Text style={styles.primaryBtnText}>
-                {isAndroid
-                  ? `Add "${selected}" to Home Screen`
-                  : `Install "${selected}" Icon Automatically`}
-              </Text>
-            </TouchableOpacity>
+            {/* Primary Action */}
+            {!isAndroid ? (
+              <TouchableOpacity
+                style={styles.primaryBtn}
+                onPress={() => void handleOpenAppleShortcuts()}
+                activeOpacity={0.85}
+              >
+                <Ionicons
+                  name="layers-outline"
+                  size={18}
+                  color={THEME.accentInk}
+                />
+                <Text style={styles.primaryBtnText}>Open Apple Shortcuts</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={styles.primaryBtn}
+                onPress={() => void handleShareTriggerUrl()}
+                activeOpacity={0.85}
+              >
+                <Ionicons
+                  name="copy-outline"
+                  size={18}
+                  color={THEME.accentInk}
+                />
+                <Text style={styles.primaryBtnText}>
+                  Copy Native Trigger Link
+                </Text>
+              </TouchableOpacity>
+            )}
 
-            {/* Instant In-App Preview */}
+            {/* Instant Native In-App Preview */}
             <TouchableOpacity
               style={styles.secondaryBtn}
               onPress={() => {
@@ -261,35 +273,6 @@ export default function DecoyShortcutModal({
                 Preview &ldquo;{selected}&rdquo; Crash Now
               </Text>
             </TouchableOpacity>
-
-            {/* iOS Optional Shortcuts Helper */}
-            {!isAndroid && (
-              <View style={styles.iosRow}>
-                <TouchableOpacity
-                  style={styles.linkBtn}
-                  onPress={() => void handleOpenAppleShortcuts()}
-                >
-                  <Ionicons
-                    name="layers-outline"
-                    size={14}
-                    color={THEME.accent}
-                  />
-                  <Text style={styles.linkBtnText}>Open Apple Shortcuts</Text>
-                </TouchableOpacity>
-                <Text style={{ color: THEME.textMuted }}>·</Text>
-                <TouchableOpacity
-                  style={styles.linkBtn}
-                  onPress={() => void handleShareTriggerUrl()}
-                >
-                  <Ionicons
-                    name="copy-outline"
-                    size={14}
-                    color={THEME.textSecondary}
-                  />
-                  <Text style={styles.linkBtnMuted}>Copy trigger URL</Text>
-                </TouchableOpacity>
-              </View>
-            )}
           </ScrollView>
         </Pressable>
       </Pressable>
@@ -378,6 +361,46 @@ const styles = StyleSheet.create({
     color: THEME.textMuted,
     fontSize: 10.5,
   },
+  urlBox: {
+    backgroundColor: THEME.surfaceGlass,
+    borderRadius: THEME.radiusMd,
+    borderWidth: 1,
+    borderColor: THEME.hairline,
+    padding: 12,
+    gap: 6,
+  },
+  urlLabel: {
+    color: THEME.textMuted,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1,
+  },
+  urlRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  urlInput: {
+    flex: 1,
+    color: THEME.textPrimary,
+    fontFamily: "Courier",
+    fontSize: 12,
+    paddingVertical: 2,
+  },
+  copyBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: THEME.accentSoft,
+    borderRadius: THEME.radiusPill,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
+  copyText: {
+    color: THEME.accent,
+    fontSize: 11.5,
+    fontWeight: "600",
+  },
   stepsCard: {
     backgroundColor: THEME.surfaceGlass,
     borderRadius: THEME.radiusMd,
@@ -435,27 +458,5 @@ const styles = StyleSheet.create({
     color: THEME.textPrimary,
     fontSize: 14,
     fontWeight: "600",
-  },
-  iosRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 10,
-    paddingTop: 2,
-  },
-  linkBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingVertical: 4,
-  },
-  linkBtnText: {
-    color: THEME.accent,
-    fontSize: 12.5,
-    fontWeight: "600",
-  },
-  linkBtnMuted: {
-    color: THEME.textSecondary,
-    fontSize: 12.5,
   },
 });
