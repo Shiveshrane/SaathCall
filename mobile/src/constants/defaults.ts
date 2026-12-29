@@ -138,7 +138,7 @@ export function createDefaultMobileConfig(): MobileAppConfig {
     riderName: "Ananya",
     riderPhone: "+91 98200 11223",
     preferredLanguage: "hi-IN",
-    mockMode: true,
+    mockMode: false,
     callMode: "safety",
     launchAsCalculator: false,
     failToOpenEnabled: true,

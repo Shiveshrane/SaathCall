@@ -511,7 +511,7 @@ const styles = StyleSheet.create({
   },
   tabDock: {
     flexDirection: "row",
-    backgroundColor: "rgba(24,21,18,0.96)",
+    backgroundColor: "#181512",
     borderRadius: THEME.radiusPill,
     borderWidth: 1,
     borderColor: THEME.hairlineStrong,

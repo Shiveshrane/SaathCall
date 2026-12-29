@@ -7,7 +7,7 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#0a0a0f",
+    "backgroundColor": "#0B0A09",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.shiveshrane.saathcall",
@@ -21,14 +21,26 @@
       }
     },
     "android": {
-      "package": "com.saathcall.app",
+      "package": "com.shiveshrane.saathcall",
       "adaptiveIcon": {
-        "backgroundColor": "#0a0a0f",
+        "backgroundColor": "#0B0A09",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "data": [
+            {
+              "scheme": "saathcall",
+              "host": "decoy"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
       "permissions": [
         "RECORD_AUDIO",
         "CAMERA",

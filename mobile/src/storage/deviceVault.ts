@@ -187,6 +187,7 @@ export async function loadDeviceConfig(): Promise<MobileAppConfig> {
     return {
       ...defaults,
       ...profile,
+      mockMode: false,
       catchphrases,
       safeEndPin: pin,
       contacts: contacts.length > 0 ? contacts : defaults.contacts,
@@ -210,6 +211,7 @@ export async function saveDeviceConfig(
 
   const config: MobileAppConfig = {
     ...raw,
+    mockMode: false,
     riderName: (raw.riderName || "").trim() || defaults.riderName,
     riderPhone: (raw.riderPhone || "").trim(),
     catchphrases,

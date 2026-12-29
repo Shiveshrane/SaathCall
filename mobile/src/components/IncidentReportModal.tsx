@@ -219,17 +219,12 @@ export default function IncidentReportModal({
             <TouchableOpacity
               style={styles.recBtn}
               disabled={busy}
-              onPress={() => {
-                if (mockMode) void submitDictate(null, true);
-                else void startRecording();
-              }}
+              onPress={() => void startRecording()}
               activeOpacity={0.8}
             >
               <Ionicons name="mic" size={16} color="#fff" />
               <Text style={styles.recBtnText}>
-                {mockMode
-                  ? "Generate Sample Voice Report (0 Credits)"
-                  : "Record Voice Note (Up to 28s)"}
+                Record Voice Note (Up to 28s)
               </Text>
             </TouchableOpacity>
           ) : (
@@ -242,17 +237,6 @@ export default function IncidentReportModal({
               <Text style={styles.recBtnText}>
                 Stop &amp; Format ({seconds}s / {MAX_RECORD_SEC}s)
               </Text>
-            </TouchableOpacity>
-          )}
-
-          {!mockMode && !recording && (
-            <TouchableOpacity
-              style={styles.sampleBtn}
-              disabled={busy}
-              onPress={() => void submitDictate(null, true)}
-            >
-              <Ionicons name="sparkles" size={13} color="#E9A23B" />
-              <Text style={styles.sampleText}>Try Sample Report (0 Credits)</Text>
             </TouchableOpacity>
           )}
 

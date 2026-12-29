@@ -5,7 +5,6 @@ import {
   Linking,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TouchableOpacity,
   View,
@@ -487,31 +486,9 @@ export default function HomeTab({
 
       {/* Preferences */}
       <View style={styles.sectionHead}>
-        <Text style={styles.sectionTitle}>Preferences</Text>
+        <Text style={styles.sectionTitle}>Stealth Shortcut</Text>
       </View>
       <View style={styles.group}>
-        <View style={styles.groupRow}>
-          <View style={[styles.rowIcon, { backgroundColor: THEME.claySoft }]}>
-            <Ionicons name="sparkles-outline" size={15} color={THEME.clay} />
-          </View>
-          <View style={styles.groupText}>
-            <Text style={styles.groupTitle}>Live Sarvam AI voice</Text>
-            <Text style={styles.groupSub}>
-              {config.mockMode
-                ? "Off · demo voice, uses no credits"
-                : isExpoGo
-                  ? "On · Expo Go clip mode"
-                  : "On · real-time voice agent"}
-            </Text>
-          </View>
-          <Switch
-            value={!config.mockMode}
-            onValueChange={(live) => onUpdateConfig({ mockMode: !live })}
-            trackColor={{ false: THEME.switchOff, true: THEME.clay }}
-            thumbColor="#fff"
-          />
-        </View>
-        <View style={styles.divider} />
         <TouchableOpacity
           style={styles.groupRow}
           onPress={onOpenDecoySetup}

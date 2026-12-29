@@ -207,25 +207,11 @@ export default function RideScanModal({
             </TouchableOpacity>
           </View>
 
-          <TouchableOpacity
-            style={styles.sampleBtn}
-            disabled={busy}
-            onPress={() => void uploadScan(null, true)}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="sparkles" size={14} color="#E9A23B" />
-            <Text style={styles.sampleBtnText}>
-              Try Sample Uber Screenshot (0 Credits)
-            </Text>
-          </TouchableOpacity>
-
           {busy && (
             <View style={styles.busyBox}>
               <ActivityIndicator size="small" color="#A9BED1" />
               <Text style={styles.busyText}>
-                {mockMode
-                  ? "Running Document AI sample..."
-                  : "Scanning with Sarvam Document AI..."}
+                Scanning with Sarvam Document AI &amp; Vision...
               </Text>
             </View>
           )}
@@ -277,9 +263,8 @@ export default function RideScanModal({
           )}
 
           <Text style={styles.footerNote}>
-            {mockMode
-              ? "Mock Mode ON (0 credits) — flip Home toggle to Live Sarvam AI to scan real photos."
-              : "Live Sarvam Document AI active — original photo is never stored."}
+            Powered by Sarvam Document AI &amp; Vision — original photo is never
+            stored.
           </Text>
         </Pressable>
       </Pressable>
