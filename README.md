@@ -3,6 +3,7 @@
 **SaathCall** is a free, open-to-everyone, privacy-first **covert safety & social bailout companion** built across a **Native iOS & Android App** (`mobile/` — Expo React Native), an **Installable Web PWA**, and a **Zero-Install One-Time Family Live Tracker**.
 
 - **Hackathon Track:** **`Open Initiative`**
+- **2-Minute Demo Video (Direct Watch, No Login):** https://saath-call.vercel.app/SaathCall_Demo.mp4 ([GitHub copy](public/SaathCall_Demo.mp4))
 - **Live Deployed App (No Login Required):** https://saath-call.vercel.app
 - **Public Family Live Tracker Preview (No Login Required):** https://saath-call.vercel.app/family/ananya-9482
 - **Free Telegram Alert Bot:** [@saathcall_alert_bot](https://t.me/saathcall_alert_bot)
